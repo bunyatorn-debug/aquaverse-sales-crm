@@ -136,5 +136,22 @@ function crmOverview(v){
 }
 
 // Cloud boot: do not load any CRM data until Auth and staff enrollment succeed.
-const loginForm=$('cloud-login-form');loginForm.addEventListener('submit',async e=>{e.preventDefault();const submit=loginForm.querySelector('button[type=submit]');submit.disabled=true;$('cloud-login-error').textContent='';try{const fd=new FormData(loginForm);await AQAuth.signIn(String(fd.get('email')).trim(),String(fd.get('password')));session=await api('session');summary=await api('overview');await refreshState(false);$('top-user').textContent=session.display_name+' · '+session.role;loginForm.reset();$('cloud-login').hidden=true;$('cloud-shell').hidden=false;nav();render()}catch(e){AQAuth.clear();session=null;summary=null;crmDemo={leads:[],messages:[],quotes:[],bookings:[],notes:[]};$('cloud-login-error').textContent=e.message;loginForm.querySelector('input[type=password]').value=''}finally{submit.disabled=false}});
+const loginForm=$('cloud-login-form'), googleButton=$('cloud-google'), submitButton=loginForm.querySelector('button[type=submit]');
+let loginBusy=false;
+async function finishLogin(){
+  const authorized=await AQAuth.call('session');
+  const nextSummary=await AQAuth.call('overview');
+  const nextState=await AQAuth.call('state');
+  session=authorized;summary=nextSummary;applyState(nextState);
+  $('top-user').textContent=session.display_name+' · '+session.role;
+  loginForm.reset();$('cloud-login').hidden=true;$('cloud-shell').hidden=false;nav();render();
+}
+async function loginTask(task){
+  if(loginBusy)return;loginBusy=true;submitButton.disabled=googleButton.disabled=true;$('cloud-login-error').textContent='';
+  try{await task()}catch(e){AQAuth.clear();session=null;summary=null;staff=[];crmDemo={leads:[],messages:[],quotes:[],bookings:[],notes:[]};$('cloud-shell').hidden=true;$('cloud-login').hidden=false;$('cloud-login-error').textContent=e.message;loginForm.querySelector('input[type=password]').value=''}
+  finally{loginBusy=false;submitButton.disabled=googleButton.disabled=false;}
+}
+loginForm.addEventListener('submit',e=>{e.preventDefault();const fd=new FormData(loginForm);loginTask(async()=>{await AQAuth.signIn(String(fd.get('email')).trim(),String(fd.get('password')));await finishLogin()})});
+googleButton.addEventListener('click',()=>loginTask(()=>AQAuth.startGoogle()));
+loginTask(async()=>{if(await AQAuth.googleCallback())await finishLogin()});
 $('logout').addEventListener('click',async()=>{await AQAuth.signOut();location.reload()});$('refresh').addEventListener('click',()=>refreshState(true));
