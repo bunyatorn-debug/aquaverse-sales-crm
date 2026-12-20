@@ -70,7 +70,7 @@ const AQAuth = (() => {
     }return await refreshing;
   }
   async function call(route,body={}){
-    const c=cfg(),gen=epoch,token=await currentToken();if(gen!==epoch||sessionChanged())throw Error('CRM session changed or ended. Sign in again.');const r=await request(c.apiUrl,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({route,body}),cache:'no-store',credentials:'omit',redirect:'error'},'n8n CRM API ('+route+')');
+    const c=cfg(),gen=epoch,token=await currentToken();if(gen!==epoch||sessionChanged())throw Error('CRM session changed or ended. Sign in again.');const outbound=['line_inspect','line_send'].includes(route);const endpoint=outbound?c.apiUrl.replace(/\/aq-crm-cloud-v1$/,'/aq-crm-line-outbound-v14'):c.apiUrl;if(outbound&&endpoint===c.apiUrl)throw Error('LINE outbound endpoint not configured');const r=await request(endpoint,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({route,body}),cache:'no-store',credentials:'omit',redirect:'error'},'n8n CRM API ('+route+')');
     if(gen!==epoch||sessionChanged()){if(gen===epoch)clear();throw Error('CRM session changed or ended. Sign in again.');}
     if(r.status===401){syncSaved();if(access===token)clear();throw Error('n8n CRM API — session rejected (HTTP 401). Sign in again.');}
     const d=await r.json().catch(()=>null);if(!r.ok)throw retryable('n8n CRM API ('+route+') — HTTP '+r.status+(typeof d?.detail==='string'?': '+d.detail.slice(0,250):'. Check the workflow.'),r.status);if(gen!==epoch||sessionChanged()){if(gen===epoch)clear();throw Error('CRM session changed or ended. Sign in again.');}if(!d||typeof d!=='object')throw Error('Invalid CRM response');return d;
