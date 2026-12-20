@@ -1,17 +1,28 @@
 'use strict';
-// Session tokens remain in memory. Only a short-lived OAuth PKCE verifier uses sessionStorage. All business calls use n8n.
+// Tab-scoped CRM session survives reload. Never persist customer records or credentials beyond the browser tab. All business calls use n8n.
 const AQAuth = (() => {
-  let access='', refresh='', expires=0, refreshing=null, epoch=0;
+  let access='', refresh='', expires=0, refreshing=null, epoch=0, remembered=false;
   function cfg(){
     const c=window.AQ_CONFIG||{};
     for(const v of [c.supabaseUrl,c.apiUrl]){const u=new URL(v);if(u.protocol!=='https:'||u.username||u.password||u.search||u.hash||/YOUR-|REPLACE/i.test(v))throw Error('Configure the approved HTTPS project and n8n endpoints in config.js.');}
     if(!String(c.publishableKey||'').startsWith('sb_publishable_')||/REPLACE/i.test(c.publishableKey))throw Error('Configure a Supabase publishable key. Secret and legacy service-role keys are not accepted.');
     return c;
   }
-  const pkceKey='aq-crm-v1-google-pkce', callbackUrl='https://bunyatorn-debug.github.io/aquaverse-sales-crm/';
+  const sessionKey='aq-crm-cloud-v1-session', pkceKey='aq-crm-v1-google-pkce', callbackUrl='https://bunyatorn-debug.github.io/aquaverse-sales-crm/';
   function discardVerifier(){try{sessionStorage.removeItem(pkceKey)}catch{}}
-  function clear(){epoch++;access='';refresh='';expires=0;refreshing=null;discardVerifier();}
-  async function request(url,opts,stage){try{return await fetch(url,opts)}catch{throw Error(stage+' — connection failed (network/CORS). Check service status or contact the administrator.')}}
+  function discardSavedSession(){try{sessionStorage.removeItem(sessionKey)}catch{}}
+  function clear(){epoch++;access='';refresh='';expires=0;refreshing=null;remembered=false;discardSavedSession();discardVerifier();}
+  function validTokens(a,r,e){return typeof a==='string'&&a.length>0&&a.length<=8192&&typeof r==='string'&&r.length>0&&r.length<=8192&&Number.isFinite(e)&&e>0;}
+  function saveSession(){if(!remembered)return;try{sessionStorage.setItem(sessionKey,JSON.stringify({v:1,access,refresh,expires}));}catch{remembered=false;discardSavedSession();}}
+  function remember(){if(validTokens(access,refresh,expires)){remembered=true;saveSession();}}
+  function restore(){
+    let d;try{d=JSON.parse(sessionStorage.getItem(sessionKey)||'null')}catch{discardSavedSession();return false;}
+    if(!d)return false;
+    if(d.v!==1||!validTokens(d.access,d.refresh,d.expires)){discardSavedSession();return false;}
+    epoch++;access=d.access;refresh=d.refresh;expires=d.expires;refreshing=null;remembered=true;return true;
+  }
+  function retryable(message,status){const e=Error(message);e.retryable=status===undefined||status===408||status===429||status>=500;return e;}
+  async function request(url,opts,stage){try{return await fetch(url,opts)}catch{throw retryable(stage+' — connection failed (network/CORS). Check service status or contact the administrator.')}}
   function b64url(bytes){return btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');}
   async function startGoogle(){
     clear();const gen=epoch,c=cfg();const here=new URL(location.href),target=new URL(callbackUrl);
@@ -39,20 +50,20 @@ const AQAuth = (() => {
   async function authRequest(path,payload,token=''){
     const c=cfg(),headers={'Content-Type':'application/json',apikey:c.publishableKey};if(token)headers.Authorization='Bearer '+token;
     const r=await request(c.supabaseUrl.replace(/\/$/,'')+'/auth/v1/'+path,{method:'POST',headers,body:JSON.stringify(payload),cache:'no-store',credentials:'omit',redirect:'error'},'Supabase Auth');
-    if(!r.ok)throw Error(r.status===429?'Supabase Auth — too many sign-in attempts. Try again later.':'Supabase Auth — authentication failed (HTTP '+r.status+'). Check your account or sign in again.');
+    if(!r.ok)throw retryable(r.status===429?'Supabase Auth — too many sign-in attempts. Try again later.':'Supabase Auth — authentication failed (HTTP '+r.status+'). Check your account or sign in again.',r.status);
     if(r.status===204)return {};return await r.json();
   }
-  function install(d){if(typeof d.access_token!=='string'||typeof d.refresh_token!=='string'||!Number.isFinite(Number(d.expires_in))||Number(d.expires_in)<=0)throw Error('Invalid authentication response');access=d.access_token;refresh=d.refresh_token;expires=Date.now()+Number(d.expires_in)*1000;}
+  function install(d){const seconds=Number(d.expires_in),end=Date.now()+seconds*1000;if(!Number.isFinite(seconds)||seconds<=0||!validTokens(d.access_token,d.refresh_token,end))throw Error('Invalid authentication response');access=d.access_token;refresh=d.refresh_token;expires=end;saveSession();}
   async function signIn(email,password){clear();const gen=epoch;const d=await authRequest('token?grant_type=password',{email,password});if(gen!==epoch)throw Error('Session changed');install(d);}
   async function currentToken(){
     if(!access)throw Error('Sign in required.');if(Date.now()<expires-60000)return access;
-    if(!refreshing){const gen=epoch;refreshing=authRequest('token?grant_type=refresh_token',{refresh_token:refresh}).then(d=>{if(gen!==epoch)throw Error('Session changed');install(d);return access}).catch(e=>{if(gen===epoch)clear();throw e}).finally(()=>{if(gen===epoch)refreshing=null;});}return await refreshing;
+    if(!refreshing){const gen=epoch;refreshing=authRequest('token?grant_type=refresh_token',{refresh_token:refresh}).then(d=>{if(gen!==epoch)throw Error('Session changed');install(d);return access}).catch(e=>{if(gen===epoch&&!e.retryable)clear();throw e}).finally(()=>{if(gen===epoch)refreshing=null;});}return await refreshing;
   }
   async function call(route,body={}){
     const c=cfg(),token=await currentToken();const r=await request(c.apiUrl,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({route,body}),cache:'no-store',credentials:'omit',redirect:'error'},'n8n CRM API ('+route+')');
     if(r.status===401){clear();throw Error('n8n CRM API — session rejected (HTTP 401). Sign in again.');}
-    const d=await r.json().catch(()=>null);if(!r.ok)throw Error('n8n CRM API ('+route+') — HTTP '+r.status+(typeof d?.detail==='string'?': '+d.detail.slice(0,250):'. Check the workflow.'));if(!d||typeof d!=='object')throw Error('Invalid CRM response');return d;
+    const d=await r.json().catch(()=>null);if(!r.ok)throw retryable('n8n CRM API ('+route+') — HTTP '+r.status+(typeof d?.detail==='string'?': '+d.detail.slice(0,250):'. Check the workflow.'),r.status);if(!d||typeof d!=='object')throw Error('Invalid CRM response');return d;
   }
   async function signOut(){const t=access;clear();if(t){try{await authRequest('logout?scope=local',{},t)}catch{}}}
-  return Object.freeze({signIn,startGoogle,googleCallback,call,signOut,clear,isSignedIn:()=>!!access});
+  return Object.freeze({signIn,startGoogle,googleCallback,call,signOut,clear,remember,restore,hasSavedSession:()=>remembered,isSignedIn:()=>!!access});
 })();
