@@ -1,5 +1,5 @@
 'use strict';
-// LINE inbox V1.1: no sending, explicit first link, durable thread binding; no customer browser storage.
+// LINE inbox V1.2: automatic provisional cases, confirmed identity distinct from a sales workspace; no sending.
 function linePanel(caseId=null){
  const panel=h('section','panel line-panel');
  const title=T('LINE inbox','กล่องข้อความ LINE');
@@ -7,16 +7,19 @@ function linePanel(caseId=null){
  let active=false,threadId=null,page=1,threadPage=1,scope='all',serial=0,timer=null,selectedCase='',directoryOpen=false,searchSerial=0;
  function panelVisible(){return panel.isConnected&&(!panel.closest('#drawer-body')||$('mask').classList.contains('open'))}
  function resetTimer(){if(timer!==null)clearTimeout(timer);timer=null;}
- function schedule(){resetTimer();if(active&&panelVisible())timer=setTimeout(()=>{if(!active||!panelVisible())return;if(document.hidden||directoryOpen||panel.contains(document.activeElement)&&['SELECT','INPUT','TEXTAREA'].includes(document.activeElement.tagName)){schedule();return}load(false)},30000);}
+ function schedule(){resetTimer();if(active&&panelVisible())timer=setTimeout(()=>{if(!active||!panelVisible())return;if(document.hidden||directoryOpen||panel.querySelector('details[open]')||panel.contains(document.activeElement)&&['SELECT','INPUT','TEXTAREA'].includes(document.activeElement.tagName)){schedule();return}load(false)},30000);}
  function showError(e){host.replaceChildren(notice(T('LINE inbox unavailable: ','กล่อง LINE ยังไม่พร้อม: ')+e.message,T('LINE inbox unavailable: ','กล่อง LINE ยังไม่พร้อม: ')+e.message,true));}
  function stamp(v){try{return new Intl.DateTimeFormat(lang==='th'?'th-TH':'en-GB',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Bangkok'}).format(new Date(v))}catch{return '—'}}
  function captionId(id){return 'LINE #'+String(id).slice(0,8).toUpperCase()}
- async function command(route,b){directoryOpen=false;searchSerial++;const was=threadId;const old=++serial;resetTimer();host.replaceChildren(h('p','muted small',T('Saving…','กำลังบันทึก…')));try{await api(route,b);if(old!==serial||!panel.isConnected)return;if(route==='line_link'&&b.source_ref){try{await refreshState(false)}catch{}}if(old!==serial||!panel.isConnected)return;threadId=was;await load(true)}catch(e){if(old===serial&&panel.isConnected){showError(e);schedule()}}}
+ async function command(route,b){directoryOpen=false;searchSerial++;const was=threadId;const old=++serial;resetTimer();host.replaceChildren(h('p','muted small',T('Saving…','กำลังบันทึก…')));try{await api(route,b);if(old!==serial||!panel.isConnected)return;if(route==='line_link'||route==='line_unlink'){try{await refreshState(false)}catch{}}if(old!==serial||!panel.isConnected)return;threadId=was;await load(true)}catch(e){if(old===serial&&panel.isConnected){showError(e);schedule()}}}
  function openThread(id){threadId=id;threadPage=1;selectedCase='';directoryOpen=false;searchSerial++;load(true)}
  function back(){threadId=null;directoryOpen=false;searchSerial++;load(true)}
+ function identity(t){return t.identity_status==='provisional'?'provisional':t.identity_status==='verified'?'verified':t.case_id?'verified':'unknown'}
+ function identityLabel(t){const k=identity(t);return k==='provisional'?T('Auto-captured · identity pending','รับลูกค้าอัตโนมัติ · ยังไม่ยืนยันตัวตน'):k==='verified'?T('Linked','ผูกแล้ว'):T('Unlinked','ยังไม่ผูก')}
+ async function openCase(id){try{await refreshState(false);if(!panelVisible()||!crmLead(id))throw Error(T('Sales case unavailable. Refresh and try again.','ไม่พบงานขาย กรุณารีเฟรช'));crmOpenCase(id)}catch(e){if(panelVisible()){showError(e);schedule()}}}
  function renderList(d){
-  const filters=[];if(session.role==='manager'&&!caseId)filters.push(field('LINE threads','บทสนทนา LINE',select([['all',T('All','ทั้งหมด')],['unlinked',T('Unlinked · manager review','ยังไม่ผูกลูกค้า · ผู้จัดการตรวจสอบ')],['linked',T('Linked','ผูกลูกค้าแล้ว')]],scope,v=>{scope=v;page=1;load(true)})));
-  const cards=d.items.map(t=>h('div','activity-item',h('div','between',h('strong','',t.case_name||captionId(t.id)),pill(t.case_id?T('Linked','ผูกแล้ว'):T('Unlinked','ยังไม่ผูก'),'held')),h('p','muted small',captionId(t.id)+' · '+stamp(t.last_at)+' · '+n(t.unreviewed)+' '+T('unreviewed','ยังไม่ตรวจ')),btn(T('Open LINE conversation','เปิดบทสนทนา LINE'),()=>openThread(t.id))));
+  const filters=[];if(session.role==='manager'&&!caseId)filters.push(field('LINE threads','บทสนทนา LINE',select([['all',T('All','ทั้งหมด')],['unlinked',T('Identity pending','รอยืนยันตัวตน')],['linked',T('Linked','ผูกลูกค้าแล้ว')]],scope,v=>{scope=v;page=1;load(true)})));
+  const cards=d.items.map(t=>h('div','activity-item',h('div','between',h('strong','',t.case_name||captionId(t.id)),pill(identityLabel(t),identity(t)==='verified'?'present':'held')),h('p','muted small',captionId(t.id)+' · '+stamp(t.last_at)+' · '+n(t.unreviewed)+' '+T('unreviewed','ยังไม่ตรวจ')),btn(T('Open LINE conversation','เปิดบทสนทนา LINE'),()=>openThread(t.id))));
   host.replaceChildren(...filters,...(cards.length?cards:[h('p','muted',T('No LINE conversations yet. New direct messages appear here after the receiver is enabled.','ยังไม่มีบทสนทนา LINE ข้อความใหม่จะแสดงเมื่อเปิดตัวรับข้อความแล้ว'))]),pager(d,p=>{page=p;load(true)}));
  }
  function directoryLink(d){
@@ -33,22 +36,23 @@ function linePanel(caseId=null){
   details.append(hint,field('Search directory','ค้นรายชื่อลูกค้า',q),field('Customer group','กลุ่มลูกค้า',source),search,results);return details;
  }
  function renderThread(d){
-  const linked=!!d.case_id,controls=[btn(T('Back to inbox','กลับกล่องข้อความ'),back)];
-  if(linked)controls.push(btn(T('Open customer case','เปิดงานขายลูกค้า'),()=>crmOpenCase(d.case_id)));
-  const info=h('div','activity-item',h('strong','',d.case_name||captionId(d.id)),h('p','muted small',captionId(d.id)+' · '+(linked?T('Linked · future messages attach automatically','ผูกแล้ว · ข้อความถัดไปเข้าประวัติอัตโนมัติ'):T('Identity not yet linked','ยังไม่ยืนยันการเชื่อมลูกค้า'))),h('div','chips',controls));
-  const actions=[];
+  const linked=identity(d)==='verified',provisional=identity(d)==='provisional',controls=[btn(T('Back to inbox','กลับกล่องข้อความ'),back)];
+  if(d.case_id)controls.push(btn(T('Open customer case','เปิดงานขายลูกค้า'),()=>openCase(d.case_id),'btn primary'));
+  const info=h('div','activity-item',h('strong','',d.case_name||captionId(d.id)),h('p','muted small',captionId(d.id)+' · '+(linked?T('Linked · future messages attach automatically','ผูกแล้ว · ข้อความถัดไปเข้าประวัติอัตโนมัติ'):provisional?T('Sales case created automatically · identity not verified','สร้างงานขายอัตโนมัติ · ยังไม่ยืนยันตัวตน'):T('Identity not yet linked','ยังไม่ยืนยันการเชื่อมลูกค้า'))),h('div','chips',controls));
+  const actions=[];if(provisional)actions.push(h('p','muted small',T('Messages attach to this case automatically. Start selling without linking an existing customer.','ข้อความเข้าประวัตินี้อัตโนมัติ เริ่มงานขายได้เลย ไม่ต้องผูกข้อมูลเดิมก่อน')));
   if(session.role==='manager'&&!linked){
-   const choices=[['',T('Select existing sales case','เลือกงานขายเดิม')],...crmDemo.leads.map(l=>[l.id,l.name+(l.company?' · '+l.company:'')])];
+   const choices=[['',T('Select existing sales case','เลือกงานขายเดิม')],...crmDemo.leads.filter(l=>l.origin!=='line_intake').map(l=>[l.id,l.name+(l.company?' · '+l.company:'')])];
    const pick=select(choices,selectedCase,v=>{selectedCase=v});const ok=btn(T('Confirm link','ยืนยันผูกลูกค้า'),()=>{if(!pick.value){alert(T('Choose an existing case first.','เลือกงานขายก่อน'));return}if(confirm(T('Confirm you independently verified this LINE conversation belongs to the selected customer. This is not consent to send.','ยืนยันว่าตรวจสอบแล้วว่าบทสนทนานี้เป็นลูกค้ารายที่เลือก ไม่ใช่การอนุญาตส่งข้อความ')))command('line_link',{thread_id:d.id,case_id:pick.value,confirmed:true})},'btn primary');
-   actions.push(h('div','activity-item',h('p','muted small',T('Link once after confirming the customer through trusted evidence. Future messages attach automatically.','ผูกครั้งเดียวหลังยืนยันลูกค้าจากหลักฐานที่เชื่อถือได้ ข้อความถัดไปเชื่อมอัตโนมัติ')),field('Customer case','งานขายลูกค้า',pick),ok));
-   if(d.directory_link_enabled===true)actions.push(directoryLink(d));
+   const linkControls=h('div','activity-item',h('p','muted small',T('Link once after confirming the customer through trusted evidence. Future messages attach automatically.','ผูกครั้งเดียวหลังยืนยันลูกค้าจากหลักฐานที่เชื่อถือได้ ข้อความถัดไปเชื่อมอัตโนมัติ')),field('Customer case','งานขายลูกค้า',pick),ok);
+   if(provisional){const advanced=h('details','activity-item',h('summary','',T('Optional: resolve an existing customer identity','เพิ่มเติม: ยืนยันตัวตนกับลูกค้าเดิม')),linkControls);if(d.directory_link_enabled===true)advanced.append(directoryLink(d));advanced.addEventListener('toggle',()=>{directoryOpen=advanced.open;schedule()});actions.push(advanced)}else{actions.push(linkControls);if(d.directory_link_enabled===true)actions.push(directoryLink(d))}
   }else if(session.role==='manager'&&linked){actions.push(btn(T('Unlink customer','ยกเลิกการผูกลูกค้า'),()=>{if(confirm(T('Remove this link? The LINE messages remain in the manager inbox.','ยกเลิกการผูกหรือไม่ ข้อความจะกลับไปอยู่ในกล่องของผู้จัดการ')))command('line_unlink',{thread_id:d.id,case_id:d.case_id,confirmed:true})}));}
   const cards=d.items.map(m=>h('div','activity-item',h('div','between',h('span','muted small',stamp(m.event_at)),pill(m.reviewed?T('Reviewed','ตรวจแล้ว'):T('New','ใหม่'),m.reviewed?'':'present')),h('p','message-text',m.kind==='text'?m.body:T('Non-text message: ','ข้อความประเภทสื่อ: ')+m.kind+T(' · Content not downloaded',' · ไม่ได้ดาวน์โหลดเนื้อหา')),...(m.reviewed?[]:[btn(T('Mark reviewed','ทำเครื่องหมายว่าตรวจแล้ว'),()=>command('line_review',{thread_id:d.id,message_id:m.id}))])));
   host.replaceChildren(info,...actions,...(cards.length?cards:[h('p','muted',T('No visible messages.','ไม่มีข้อความที่แสดงได้'))]),pager(d,p=>{threadPage=p;load(true)}));
  }
- async function load(interactive){const req=++serial;resetTimer();if(interactive)host.replaceChildren(h('p','muted small',T('Loading LINE…','กำลังโหลด LINE…')));try{const d=threadId?await api('line_thread',{thread_id:threadId,page:threadPage}):await api('line_inbox',{page,scope,...(caseId?{case_id:caseId}:{})});if(req!==serial||!active||!panelVisible()||(!interactive&&directoryOpen))return;if(!d||!Array.isArray(d.items))throw Error(T('Invalid LINE response','ข้อมูล LINE ไม่ถูกต้อง'));if(threadId)renderThread(d);else renderList(d)}catch(e){if(req===serial&&active&&panel.isConnected)showError(e)}finally{if(req===serial)schedule()}}
+ async function load(interactive){const req=++serial;resetTimer();if(interactive)host.replaceChildren(h('p','muted small',T('Loading LINE…','กำลังโหลด LINE…')));try{const d=threadId?await api('line_thread',{thread_id:threadId,page:threadPage}):await api('line_inbox',{page,scope,...(caseId?{case_id:caseId}:{})});if(req!==serial||!active||!panelVisible()||(!interactive&&(directoryOpen||panel.querySelector('details[open]'))))return;if(!d||!Array.isArray(d.items))throw Error(T('Invalid LINE response','ข้อมูล LINE ไม่ถูกต้อง'));if(threadId)renderThread(d);else renderList(d)}catch(e){if(req===serial&&active&&panel.isConnected)showError(e)}finally{if(req===serial)schedule()}}
  const toggle=btn(T('Open LINE inbox','เปิดกล่อง LINE'),()=>{active=!active;serial++;resetTimer();directoryOpen=false;searchSerial++;toggle.textContent=active?T('Close LINE inbox','ปิดกล่อง LINE'):T('Open LINE inbox','เปิดกล่อง LINE');refresh.hidden=!active;host.replaceChildren();if(active)load(true)});
  const refresh=btn(T('Refresh LINE','รีเฟรช LINE'),()=>{directoryOpen=false;searchSerial++;load(true)});refresh.hidden=true;
  panel.append(h('div','between',h('h2','',title),h('div','chips',toggle,refresh)),h('p','muted small',T('Direct inbound messages only. Reviewed does not mean replied. No messages are sent from CRM. Updates every 30 seconds while open.','ข้อความเข้าจากแชทส่วนตัวเท่านั้น ตรวจแล้วไม่ใช่ตอบแล้ว CRM ไม่ส่งข้อความ อัปเดตทุก 30 วินาทีเมื่อเปิด')),host);
+ if(!caseId)setTimeout(()=>{if(!active&&panelVisible())toggle.click()},0);
  return panel;
 }
