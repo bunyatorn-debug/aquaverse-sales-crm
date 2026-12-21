@@ -123,8 +123,8 @@
       return section;
     }
     const summary = element('div', 'aq-rec-next', nextActionLabel(r, language));
-    const details = element('details', 'aq-rec-evidence');
-    details.append(element('summary', '', words('Why this company?', 'ทำไมจึงแนะนำบริษัทนี้?', language)));
+    const details = element('section', 'aq-rec-evidence');
+    details.append(element('div','aq-static-heading', words('Why this company?', 'ทำไมจึงแนะนำบริษัทนี้?', language)));
     const list = element('ul', '');
     reasons(r, language).forEach(reason => list.append(element('li', '', reason)));
     details.append(list, element('p', 'muted small', words('Contact fields show availability, not deliverability or permission. Company links are research candidates. No purchase intent is inferred.', 'ฟิลด์ติดต่อบอกว่ามีข้อมูล ไม่ได้ยืนยันว่าติดต่อได้จริงหรือมีสิทธิ์ส่ง ช่องทางบริษัทเป็นเบาะแสค้นคว้า และยังไม่อนุมานความสนใจซื้อ', language)));
