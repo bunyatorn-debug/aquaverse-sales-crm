@@ -2,3 +2,25 @@
 
 /* Quotation readiness V2.1.1 */
 .aq-issue-readiness{background:#f8fafc;border:1px solid #dbe6ee;border-radius:8px;padding:10px 12px;margin:12px 0 8px}.aq-issue-readiness p{margin:5px 0}.aq-issue-readiness .aq-issue-warning{color:#8a5212;font-size:12px}.aq-issue-version{font-size:10px}.aq-issue-checklist{display:grid;gap:8px;margin:14px 0}.aq-issue-row{display:flex;gap:12px;justify-content:space-between;align-items:center;border-bottom:1px solid #e1e8ef;padding:9px 0;overflow-wrap:anywhere}.aq-issue-row .chip{flex-shrink:0}.aq-issue-row>div{min-width:0}
+
+/* Quotation form V2.1.2 - required-field cues, scoped to the quote editor. */
+.aq-qf-form .aq-qf-summary{border:1px solid #dbe5ed;border-radius:10px;padding:15px 16px;background:#fff;min-width:0}
+.aq-qf-form .aq-qf-summary h3{font-size:15px;color:#173047;margin:0 0 9px}
+.aq-qf-form .aq-qf-legend{display:flex;flex-wrap:wrap;gap:7px 18px;font-size:12px;color:#52677a;line-height:1.55}
+.aq-qf-form .aq-qf-star{color:#b4232c;font-weight:750}
+.aq-qf-form .aq-qf-summary-status{font-size:12px;color:#52677a;margin:10px 0}
+.aq-qf-form .aq-qf-groups{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.aq-qf-form .aq-qf-group{border:1px solid #e1e8ef;border-radius:7px;padding:10px 12px;min-width:0}
+.aq-qf-form .aq-qf-group-title{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:12px;color:#173047;margin-bottom:6px}
+.aq-qf-form .aq-qf-count{color:#a82229;font-weight:700;font-variant-numeric:tabular-nums}.aq-qf-form .aq-qf-complete{color:#21664b;font-size:11px;font-weight:650}
+.aq-qf-form .aq-qf-items{display:flex;flex-direction:column;gap:4px;max-height:145px;overflow:auto;overflow-wrap:anywhere;padding:1px 3px}
+.aq-qf-form .aq-qf-jump,.aq-qf-form .aq-qf-item-note{font-size:12px;line-height:1.5;color:#a82229;text-align:left;overflow-wrap:anywhere}
+.aq-qf-form .aq-qf-jump{background:none;border:0;border-radius:3px;padding:3px 0;text-decoration:underline;text-underline-offset:3px;white-space:normal;width:100%}
+.aq-qf-form .aq-qf-jump:hover{color:#841c22}.aq-qf-form .aq-qf-done{color:#65778b;font-size:11px}.aq-qf-form .aq-qf-version{margin-top:9px;font-size:10px;color:#65778b;text-align:right}
+.aq-qf-form .field.aq-qf-required>label{color:#a82229;font-weight:700}.aq-qf-form .aq-qf-kind{display:inline-block;color:#a82229;background:#fff3f3;border:1px solid #f1d4d6;border-radius:4px;font-size:10px;font-weight:650;padding:0 5px;margin-inline-start:5px;line-height:1.6;vertical-align:baseline}
+.aq-qf-form .field.aq-qf-missing>input:not(:disabled),.aq-qf-form .field.aq-qf-missing>select:not(:disabled),.aq-qf-form .field.aq-qf-missing>textarea:not(:disabled){border-color:#cf7378;background:#fff8f8}
+.aq-qf-form .field.aq-qf-missing>input:focus,.aq-qf-form .field.aq-qf-missing>select:focus,.aq-qf-form .field.aq-qf-missing>textarea:focus{outline:2px solid #b4232c;outline-offset:1px}
+.aq-qf-form .aq-qf-field-help{color:#a82229;font-size:11px;line-height:1.5;overflow-wrap:anywhere;margin-top:2px}
+.aq-qf-form .quote-line{align-items:start}.aq-qf-form .quote-line .remove-line{align-self:start;margin-top:23px}
+.aq-qf-form [hidden]{display:none!important}
+@media(max-width:580px){.aq-qf-form .aq-qf-groups{grid-template-columns:1fr}.aq-qf-form .aq-qf-summary{padding:12px}.aq-qf-form .aq-qf-legend{gap:6px}.aq-qf-form .aq-qf-items{max-height:120px}}

@@ -123,6 +123,88 @@ let salesFunnelPeriod='all',salesConversationTab='email';
  const nonblank=v=>String(v??'').trim().length>0;
  const issueEmail=v=>/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(String(v??'').trim());
  const isoDay=v=>{const s=String(v??'');if(!/^\d{4}-\d{2}-\d{2}$/.test(s))return false;const d=new Date(s+'T00:00:00Z');return !Number.isNaN(d.valueOf())&&d.toISOString().slice(0,10)===s};
+ // V2.1.2: visual requirements for quotation editing only. Do not make issue-only fields native required.
+ function quoteFieldState(control,quoteDate){
+  const key=control.name, val=String(control.value??'').trim();
+  if(control.disabled)return {kind:'',draftError:'',issueError:''};
+  const issueOnly=['terms','sender_name','sender_email'].includes(key);
+  const draftRequired=!!control.required||['lead','status'].includes(key);
+  const kind=issueOnly?'issue':draftRequired?'save':'';
+  let draftError='',issueError='';
+  const nativeInvalid=control.validity?.valid===false;
+  if(draftRequired&&!val)draftError=T('This field is required.','กรุณาระบุข้อมูลนี้');
+  else if(nativeInvalid)draftError=T('Check this value and its allowed format or range.','กรุณาตรวจสอบรูปแบบหรือค่าที่ระบุ');
+  if(key==='sender_email'&&val&&!issueEmail(val))draftError=T('Enter a valid email address.','กรุณาระบุอีเมลในรูปแบบที่ถูกต้อง');
+  if(issueOnly&&!val)issueError=T('Required to issue. You can still save a draft.','จำเป็นก่อนออกใบเสนอราคา · ยังบันทึกร่างได้');
+  else if(issueOnly&&draftError)issueError=draftError;
+  if(key==='valid_until'&&val&&(!isoDay(val)||(isoDay(quoteDate)&&val<quoteDate)))issueError=T('The expiry date must not precede the quotation date.','วันหมดอายุต้องไม่ก่อนวันที่ใบเสนอราคา');
+  return {kind,draftError,issueError};
+ }
+ function decorateQuoteForm(form){
+  form.classList.add('aq-qf-form');
+  const title=h('h3','',T('Quotation checklist','ตรวจความพร้อมใบเสนอราคา'));
+  const legend=h('div','aq-qf-legend',h('span','',h('strong','aq-qf-star','* '),T('Required to save','จำเป็นตอนบันทึก')),h('span','',h('strong','aq-qf-star',T('* Before issue ','* ก่อนออก ')),T('Required before issuing; draft can be saved','จำเป็นก่อนออกใบเสนอราคา แต่ยังบันทึกร่างได้')));
+  const status=h('p','aq-qf-summary-status');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
+  const groups=h('div','aq-qf-groups');
+  const summary=h('section','aq-qf-summary',title,legend,status,groups,h('p','aq-qf-version','Quotation form V2.1.2'));
+  form.insertBefore(summary,form.children[2]||null);
+  const decorations=new WeakMap();let lastSignature='';
+  const controls=()=>Array.from(form.querySelectorAll('input[name], select[name], textarea[name]'));
+  function refresh(){
+   const fields=controls(),date=fields.find(c=>c.name==='date')?.value||'';
+   const rows=Array.from(form.querySelectorAll('.quote-line'));
+   const draft=[],issue=[];
+   for(const c of fields){
+    const field=c.closest('.field'),label=field?.querySelector('label');
+    if(!field||!label)continue;
+    const s=quoteFieldState(c,date),problem=s.draftError||s.issueError;
+    let ui=decorations.get(c);
+    if(!ui&&(s.kind||problem)){
+     const name=label.textContent.trim();
+     const star=h('span','aq-qf-star',' *');star.setAttribute('aria-hidden','true');
+     const tag=h('span','aq-qf-kind',T('Before issue','ก่อนออก'));tag.setAttribute('aria-hidden','true');
+     const help=h('small','aq-qf-field-help');help.id=c.id+'-qf-help';
+     const described=c.getAttribute('aria-describedby')||'';
+     const invalid=c.getAttribute('aria-invalid');
+     label.append(star,tag);field.append(help);
+     ui={name,star,tag,help,described,invalid};decorations.set(c,ui);
+    }
+    if(ui){
+     field.classList.toggle('aq-qf-required',!!s.kind);
+     field.classList.toggle('aq-qf-missing',!!problem);
+     ui.star.hidden=!s.kind;ui.tag.hidden=s.kind!=='issue';
+     ui.help.textContent=problem||'';ui.help.hidden=!problem;
+     const desc=[ui.described,problem?ui.help.id:''].filter(Boolean).join(' ');
+     if(desc)c.setAttribute('aria-describedby',desc);else c.removeAttribute('aria-describedby');
+     if(problem)c.setAttribute('aria-invalid','true');else if(ui.invalid!==null)c.setAttribute('aria-invalid',ui.invalid);else c.removeAttribute('aria-invalid');
+    }
+    if(!problem)continue;
+    const row=rows.indexOf(c.closest('.quote-line'));
+    const name=(row>=0?T('Item ','รายการที่ ')+(row+1)+' · ':'')+(ui?.name||label.textContent.trim());
+    const item={key:c.id,name,control:c};
+    if(s.draftError)draft.push(item);
+    if(s.issueError)issue.push(item);
+   }
+   const lead=crmLead(fields.find(c=>c.name==='lead')?.value);
+   if(!lead||!nonblank(lead.owner))issue.unshift({key:'owner',name:T('Assign a salesperson in the customer case','มอบหมายเซลล์ในงานขายลูกค้า'),control:null});
+   const signature=JSON.stringify([draft.map(x=>[x.key,x.name]),issue.map(x=>[x.key,x.name])]);
+   if(signature!==lastSignature){
+    lastSignature=signature;
+    status.textContent=draft.length||issue.length?T('Remaining checks: ','ยังต้องตรวจสอบ: ')+(draft.length+issue.length)+T(' across the two steps.',' รายการในสองขั้นตอน'):T('All fields in this checklist are complete. Save and review before issuing.','ข้อมูลตามรายการตรวจครบแล้ว บันทึกและตรวจสอบก่อนออกใบเสนอราคา');
+    function group(name,items){
+     return h('div','aq-qf-group',h('div','aq-qf-group-title',h('strong','',name),h('span',items.length?'aq-qf-count':'aq-qf-complete',items.length?String(items.length):T('Complete','ครบ'))),items.length?h('div','aq-qf-items',...items.map(x=>{
+      if(!x.control)return h('p','aq-qf-item-note',x.name);
+      const b=btn(x.name,()=>{if(!form.contains(x.control)||x.control.disabled)return;x.control.focus({preventScroll:true});x.control.scrollIntoView({block:'center',behavior:'auto'})},'aq-qf-jump');b.title=T('Go to this field','ไปยังช่องนี้');return b;
+     })):h('p','aq-qf-done',T('No missing or invalid fields in this step.','ไม่มีช่องที่ขาดหรือผิดในขั้นตอนนี้')));
+    }
+    groups.replaceChildren(group(T('Save draft','บันทึกฉบับร่าง'),draft),group(T('Before issuing','ก่อนออกใบเสนอราคา'),issue));
+   }
+  }
+  form.addEventListener('input',refresh);
+  form.addEventListener('change',refresh);
+  refresh();
+  return refresh;
+ }
  function quoteReadiness(q,lead=crmLead(q.lead),booked=crmDemo.bookings.some(b=>b.quote===q.id)){
   const d=q.details||{}, until=String(d.valid_until??'').trim();
   const checks=[
@@ -182,5 +264,5 @@ let salesFunnelPeriod='all',salesConversationTab='email';
  function quoteStatus(q){
   crmForm(T('Update quotation response','บันทึกผลตอบรับใบเสนอราคา'),[field('Customer response','ผลตอบรับลูกค้า',crmSelect('status',[['Pending',T('Pending acceptance','รอตอบรับ')],['Accepted',T('Accepted','ตอบรับแล้ว')],['Declined',T('Declined','ปฏิเสธ')]],q.status)),h('p','muted small',T('Issued recipient, prices and terms remain fixed. Create another draft to revise the offer.','ชื่อผู้รับ ราคา และเงื่อนไขของฉบับที่ออกแล้วถูกล็อก สร้างร่างใหม่หากต้องแก้ข้อเสนอ'))],fd=>({op:'quote_save',id:q.id,lead:q.lead,version:q.version,recipient:q.recipient,address:q.address,external_ref:q.external_ref,date:q.date,lines:q.lines.map(l=>({...l,rate:String(l.rate)})),discount:String(q.discount),vat:q.vat===null?'':String(q.vat),tax_mode:q.tax_mode,details:q.details,status:value(fd,'status')}));
  }
- global.AQSalesWorkspace={apply,enabled,activity,activityCard,activitySection,emailComposer,emailPanel,funnel,funnelCounts,issue,quoteStatus,quoteReadiness,quoteReadinessCard};
+ global.AQSalesWorkspace={apply,enabled,activity,activityCard,activitySection,emailComposer,emailPanel,funnel,funnelCounts,issue,quoteStatus,quoteReadiness,quoteReadinessCard,decorateQuoteForm};
 })(window);
