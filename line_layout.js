@@ -52,3 +52,21 @@ function createLineLayout(panel,host,T,btn){
  }
  return {portrait,splitter,sync,isResizing:()=>dragging};
 }
+
+function createLineCustomerTools(actions,T,h,btn,onClose){
+ if(!actions.length)return null;
+ const close=btn(T('Close','ปิด'),()=>dialog.close());
+ const heading=h('h2','',T('Customer tools','เครื่องมือลูกค้า'));
+ const content=h('div','line-tools-content',...actions);
+ const dialog=h('dialog','line-tools-dialog',h('div','line-tools-head',heading,close),content);
+ dialog.setAttribute('aria-label',T('Customer tools','เครื่องมือลูกค้า'));
+ const trigger=btn(T('Customer tools','เครื่องมือลูกค้า'),()=>{if(dialog.isConnected&&!dialog.open)dialog.showModal()});
+ trigger.setAttribute('aria-haspopup','dialog');
+ dialog.addEventListener('close',()=>{
+  if(!dialog.isConnected)return;
+  for(const section of content.querySelectorAll('details[open]'))section.open=false;
+  onClose();
+  if(trigger.isConnected)trigger.focus({preventScroll:true});
+ });
+ return {trigger,dialog};
+}
