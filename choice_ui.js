@@ -1,4 +1,4 @@
-/* Aquaverse CRM V3.0.1: explicit choices. Native select remains the form-data contract. */
+/* Aquaverse CRM V3.0.2: explicit choices on overview/directory filters only. */
 (function(){
  'use strict';
  const installed=new WeakMap();let seq=0;
@@ -8,8 +8,9 @@
  const choices=s=>Array.from(s.options,(o,i)=>({i,value:o.value,label:o.label||o.textContent||o.value,disabled:o.disabled||o.parentElement?.tagName==='OPTGROUP'&&o.parentElement.disabled,hidden:o.hidden||o.parentElement?.hidden})).filter(o=>!o.hidden);
  const usePopup=items=>items.length>8;
  const pick=(s,i)=>{const o=s.options[i];if(!s.isConnected||s.disabled||!o||o.disabled||o.hidden||o.parentElement?.tagName==='OPTGROUP'&&o.parentElement.disabled)return false;if(s.selectedIndex===i)return true;s.selectedIndex=i;s.dispatchEvent(new Event('input',{bubbles:true}));s.dispatchEvent(new Event('change',{bubbles:true}));return true};
+ const eligible=s=>s.isConnected&&!!s.closest('#view[data-aq-choice-page="overview"],#view[data-aq-choice-page="directory"]')&&!s.closest('form,dialog');
  function mount(s){
-  if(installed.has(s)||s.multiple||!s.isConnected)return;
+  if(installed.has(s)||s.multiple||!eligible(s))return;
   const host=el('div','aq-choice-host');const uid='aq-choice-'+(++seq);
   const error=el('small','aq-choice-error');error.id=uid+'-error';error.hidden=true;
   const label=()=>s.labels?.[0]||s.closest('.field')?.querySelector('label')||null;
@@ -77,5 +78,5 @@
  const scan=n=>{if(n.nodeType!==1)return;if(n.matches('select'))mount(n);for(const s of n.querySelectorAll('select'))mount(s)};
  const remove=n=>{if(n.nodeType!==1)return;const list=n.matches('select')?[n]:Array.from(n.querySelectorAll('select'));for(const s of list){if(!s.isConnected){installed.get(s)?.dispose();installed.delete(s)}}};
  const observer=new MutationObserver(records=>{for(const r of records){for(const n of r.addedNodes)scan(n);for(const n of r.removedNodes)remove(n)}});
- observer.observe(document.body,{childList:true,subtree:true});scan(document.body);
+ const view=document.getElementById('view');if(view){observer.observe(view,{childList:true,subtree:true});scan(view)}
 })();
