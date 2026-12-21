@@ -123,7 +123,7 @@ let salesFunnelPeriod='all',salesConversationTab='email';
  const nonblank=v=>String(v??'').trim().length>0;
  const issueEmail=v=>/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(String(v??'').trim());
  const isoDay=v=>{const s=String(v??'');if(!/^\d{4}-\d{2}-\d{2}$/.test(s))return false;const d=new Date(s+'T00:00:00Z');return !Number.isNaN(d.valueOf())&&d.toISOString().slice(0,10)===s};
- // V2.1.2: visual requirements for quotation editing only. Do not make issue-only fields native required.
+ // V2.1.3: visual requirements for quotation editing only. Do not make issue-only fields native required.
  function quoteFieldState(control,quoteDate){
   const key=control.name, val=String(control.value??'').trim();
   if(control.disabled)return {kind:'',draftError:'',issueError:''};
@@ -146,7 +146,7 @@ let salesFunnelPeriod='all',salesConversationTab='email';
   const legend=h('div','aq-qf-legend',h('span','',h('strong','aq-qf-star','* '),T('Required to save','จำเป็นตอนบันทึก')),h('span','',h('strong','aq-qf-star',T('* Before issue ','* ก่อนออก ')),T('Required before issuing; draft can be saved','จำเป็นก่อนออกใบเสนอราคา แต่ยังบันทึกร่างได้')));
   const status=h('p','aq-qf-summary-status');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
   const groups=h('div','aq-qf-groups');
-  const summary=h('section','aq-qf-summary',title,legend,status,groups,h('p','aq-qf-version','Quotation form V2.1.2'));
+  const summary=h('section','aq-qf-summary',title,legend,status,groups,h('p','aq-qf-version','Quotation form V2.1.3'));
   form.insertBefore(summary,form.children[2]||null);
   const decorations=new WeakMap();let lastSignature='';
   const controls=()=>Array.from(form.querySelectorAll('input[name], select[name], textarea[name]'));
@@ -162,7 +162,7 @@ let salesFunnelPeriod='all',salesConversationTab='email';
     if(!ui&&(s.kind||problem)){
      const name=label.textContent.trim();
      const star=h('span','aq-qf-star',' *');star.setAttribute('aria-hidden','true');
-     const tag=h('span','aq-qf-kind',T('Before issue','ก่อนออก'));tag.setAttribute('aria-hidden','true');
+     const tag=h('span','aq-qf-kind',T('Before issue','ก่อนออก'));
      const help=h('small','aq-qf-field-help');help.id=c.id+'-qf-help';
      const described=c.getAttribute('aria-describedby')||'';
      const invalid=c.getAttribute('aria-invalid');
