@@ -4,12 +4,13 @@ function linePanel(caseId=null){
  const panel=h('section','panel line-panel');
  const title=T('LINE inbox','กล่องข้อความ LINE');
  const host=h('div','rowgap');
+ const layout=createLineLayout(panel,host,T,btn);
  let active=false,threadId=null,page=1,threadPage=1,scope='all',serial=0,timer=null,selectedCase='',directoryOpen=false,searchSerial=0;
  const composeState=new Map(),inspectCache=new Map(),aiCache=new Map();let inSend=false;
  function draftFor(d){let x=composeState.get(d.id);if(!x||x.case_id!==d.case_id){x={case_id:d.case_id,text:'',request_id:null,error:''};composeState.set(d.id,x)}return x;}
  function panelVisible(){return panel.isConnected&&(!panel.closest('#drawer-body')||$('mask').classList.contains('open'))}
  function resetTimer(){if(timer!==null)clearTimeout(timer);timer=null;}
- function schedule(){resetTimer();if(active&&panelVisible())timer=setTimeout(()=>{if(!active||!panelVisible())return;if(document.hidden||inSend||directoryOpen||panel.querySelector('details[open]')||panel.contains(document.activeElement)&&['SELECT','INPUT','TEXTAREA'].includes(document.activeElement.tagName)){schedule();return}load(false)},30000);}
+ function schedule(){resetTimer();if(active&&panelVisible())timer=setTimeout(()=>{if(!active||!panelVisible())return;if(document.hidden||inSend||layout.isResizing()||directoryOpen||panel.querySelector('details[open]')||panel.contains(document.activeElement)&&['SELECT','INPUT','TEXTAREA'].includes(document.activeElement.tagName)){schedule();return}load(false)},30000);}
  function showError(e){host.replaceChildren(notice(T('LINE inbox unavailable: ','กล่อง LINE ยังไม่พร้อม: ')+e.message,T('LINE inbox unavailable: ','กล่อง LINE ยังไม่พร้อม: ')+e.message,true));}
  function stamp(v){try{return new Intl.DateTimeFormat(lang==='th'?'th-TH':'en-GB',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Bangkok'}).format(new Date(v))}catch{return '—'}}
  function captionId(id){return 'LINE #'+String(id).slice(0,8).toUpperCase()}
@@ -88,20 +89,21 @@ function linePanel(caseId=null){
   const history=h('div','line-history',...(cards.length?cards:[h('p','muted',T('No visible messages.','ไม่มีข้อความที่แสดงได้'))]));history.setAttribute('role','region');history.setAttribute('aria-label',T('Conversation history','ประวัติการสนทนา'));history.tabIndex=0;
   const pagination=pager(d,p=>{threadPage=p;load(true)});const pb=pagination.querySelectorAll('button');pb[0].textContent=T('Newer messages','ข้อความใหม่กว่า');pb[1].textContent=T('Older messages','ข้อความเก่ากว่า');
   const actionBox=h('div','line-thread-actions',...actions);
-  host.replaceChildren(info,actionBox,h('div','line-history-nav',d.pages>1?pagination:h('span','muted small',n(d.total)+' '+T('messages','ข้อความ'))),history,...(d.outbound_capable===true&&d.case_id?[composer(d)]:[]));
+  host.replaceChildren(info,actionBox,h('div','line-history-nav',d.pages>1?pagination:h('span','muted small',n(d.total)+' '+T('messages','ข้อความ'))),history,layout.splitter(history),...(d.outbound_capable===true&&d.case_id?[composer(d)]:[]));
+  layout.sync();
   historyKey=key;history.scrollTop=historyScroll&&!historyScroll.bottom?historyScroll.top:history.scrollHeight;
   if(firstOpen&&!caseId&&window.innerWidth>850&&document.fullscreenElement!==panel)panel.scrollIntoView({block:'start'});
   history.addEventListener('scroll',()=>{if(historyKey===key)historyScroll={top:history.scrollTop,bottom:history.scrollHeight-history.clientHeight-history.scrollTop<45}});
 
  }
- async function load(interactive){if(inSend)return;const req=++serial;resetTimer();if(interactive)host.replaceChildren(h('p','muted small',T('Loading LINE…','กำลังโหลด LINE…')));try{const d=threadId?await api('line_thread',{thread_id:threadId,page:threadPage}):await api('line_inbox',{page,scope,...(caseId?{case_id:caseId}:{})});if(req!==serial||!active||!panelVisible()||(!interactive&&(directoryOpen||panel.querySelector('details[open]'))))return;if(!d||!Array.isArray(d.items))throw Error(T('Invalid LINE response','ข้อมูล LINE ไม่ถูกต้อง'));if(threadId)renderThread(d);else renderList(d)}catch(e){if(req===serial&&active&&panel.isConnected)showError(e)}finally{if(req===serial)schedule()}}
+ async function load(interactive){if(inSend)return;const req=++serial;resetTimer();if(interactive)host.replaceChildren(h('p','muted small',T('Loading LINE…','กำลังโหลด LINE…')));try{const d=threadId?await api('line_thread',{thread_id:threadId,page:threadPage}):await api('line_inbox',{page,scope,...(caseId?{case_id:caseId}:{})});if(req!==serial||!active||!panelVisible()||(!interactive&&(layout.isResizing()||directoryOpen||panel.querySelector('details[open]'))))return;if(!d||!Array.isArray(d.items))throw Error(T('Invalid LINE response','ข้อมูล LINE ไม่ถูกต้อง'));if(threadId)renderThread(d);else renderList(d)}catch(e){if(req===serial&&active&&panel.isConnected&&(interactive||!layout.isResizing()))showError(e)}finally{if(req===serial)schedule()}}
  const fullscreenSupported=!!document.fullscreenEnabled&&typeof panel.requestFullscreen==='function'&&typeof document.exitFullscreen==='function';
  const expandNotice=h('p','form-error line-expand-notice');expandNotice.hidden=true;expandNotice.setAttribute('role','status');
  function updateExpand(){const expanded=document.fullscreenElement===panel;expand.textContent=expanded?T('Exit fullscreen','ย่อหน้าต่าง'):T('Expand chat','ขยายแชท');expand.setAttribute('aria-pressed',String(expanded));}
  const expand=btn(T('Expand chat','ขยายแชท'),async()=>{if(!active||!fullscreenSupported)return;expandNotice.hidden=true;const hist=host.querySelector('.line-history');const atBottom=hist&&hist.scrollHeight-hist.clientHeight-hist.scrollTop<45;try{if(document.fullscreenElement===panel)await document.exitFullscreen();else await panel.requestFullscreen();updateExpand();if(atBottom&&hist.isConnected)requestAnimationFrame(()=>{hist.scrollTop=hist.scrollHeight;});}catch{expandNotice.textContent=T('Unable to expand. Your conversation remains open.','ไม่สามารถขยายหน้าต่างได้ บทสนทนายังเปิดอยู่');expandNotice.hidden=false;}});expand.hidden=true;expand.setAttribute('aria-pressed','false');panel.addEventListener('fullscreenchange',updateExpand);
- const toggle=btn(T('Open LINE inbox','เปิดกล่อง LINE'),async()=>{if(inSend)return;if(active&&document.fullscreenElement===panel){try{await document.exitFullscreen()}catch{return}}active=!active;serial++;resetTimer();directoryOpen=false;searchSerial++;toggle.textContent=active?T('Close LINE inbox','ปิดกล่อง LINE'):T('Open LINE inbox','เปิดกล่อง LINE');refresh.hidden=!active;expand.hidden=!active||!fullscreenSupported;expandNotice.hidden=true;host.replaceChildren();if(active)load(true)});
+ const toggle=btn(T('Open LINE inbox','เปิดกล่อง LINE'),async()=>{if(inSend)return;if(active&&document.fullscreenElement===panel){try{await document.exitFullscreen()}catch{return}}active=!active;serial++;resetTimer();directoryOpen=false;searchSerial++;toggle.textContent=active?T('Close LINE inbox','ปิดกล่อง LINE'):T('Open LINE inbox','เปิดกล่อง LINE');refresh.hidden=!active;expand.hidden=!active||!fullscreenSupported;layout.portrait.hidden=!active;expandNotice.hidden=true;host.replaceChildren();if(active)load(true)});
  const refresh=btn(T('Refresh LINE','รีเฟรช LINE'),()=>{directoryOpen=false;searchSerial++;load(true)});refresh.hidden=true;
- panel.append(h('div','between',h('h2','',title),h('div','chips',expand,toggle,refresh)),expandNotice,h('p','muted small',T('Direct LINE conversations. Staff-confirmed replies require an enabled outbound connection. Reviewed does not mean replied.','บทสนทนา LINE ส่วนตัว ตอบผ่าน CRM ได้เมื่อเปิดการเชื่อมต่อการส่ง ตรวจแล้วไม่ใช่ตอบแล้ว')),host);
+ panel.append(h('div','between',h('h2','',title),h('div','chips',layout.portrait,expand,toggle,refresh)),expandNotice,h('p','muted small',T('Direct LINE conversations. Staff-confirmed replies require an enabled outbound connection. Reviewed does not mean replied.','บทสนทนา LINE ส่วนตัว ตอบผ่าน CRM ได้เมื่อเปิดการเชื่อมต่อการส่ง ตรวจแล้วไม่ใช่ตอบแล้ว')),host);
  if(!caseId)setTimeout(()=>{if(!active&&panelVisible())toggle.click()},0);
  return panel;
 }
