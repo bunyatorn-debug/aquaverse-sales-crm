@@ -118,13 +118,69 @@ let salesFunnelPeriod='all',salesConversationTab='email';
   if(salesEmail.total>(salesEmail.limit||200))panel.append(h('p','muted small',T('This list uses the latest 200 emails across accessible cases. Funnel totals include all eligible records.','รายการนี้แสดงจากอีเมลล่าสุด 200 ฉบับในงานที่มีสิทธิ์ดู ส่วน Funnel ใช้ข้อมูลที่เข้าเกณฑ์ทั้งหมด')));
   return panel;
  }
- function issue(q){
-  if(!enabled('quote_issue'))return;
-  if(!confirm(T('Issue this quotation with the displayed recipient, prices, tax treatment and terms? Its commercial details will be locked. No email is sent by this action.','ออกใบเสนอราคาตามผู้รับ ราคา วิธีคิดภาษี และเงื่อนไขที่บันทึกไว้หรือไม่? รายละเอียดจะถูกล็อกหลังออกเอกสาร ขั้นตอนนี้ยังไม่ส่งอีเมล')) )return;
-  commitAction({op:'quote_issue',id:q.id,lead:q.lead,version:q.version,confirmed:true}).then(()=>{render();if(crmCaseId)crmOpenCase(crmCaseId);const updated=crmDemo.quotes.find(x=>x.id===q.id);if(updated)crmQuotePreview(updated);}).catch(e=>alert(e.message));
+ // Quotation readiness V2.1.1: mirror the saved-document prerequisites.
+ // The backend still authorizes and issues the document; never save or issue implicitly.
+ const nonblank=v=>String(v??'').trim().length>0;
+ const issueEmail=v=>/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(String(v??'').trim());
+ const isoDay=v=>{const s=String(v??'');if(!/^\d{4}-\d{2}-\d{2}$/.test(s))return false;const d=new Date(s+'T00:00:00Z');return !Number.isNaN(d.valueOf())&&d.toISOString().slice(0,10)===s};
+ function quoteReadiness(q,lead=crmLead(q.lead),booked=crmDemo.bookings.some(b=>b.quote===q.id)){
+  const d=q.details||{}, until=String(d.valid_until??'').trim();
+  const checks=[
+   {key:'owner',ok:!!lead&&nonblank(lead.owner),label:T('Assigned salesperson','เซลล์ผู้รับผิดชอบ'),value:lead&&nonblank(lead.owner)?ownerName(lead.owner):T('Not assigned','ยังไม่ได้มอบหมาย')},
+   {key:'name',ok:nonblank(d.sender_name),label:T('Sender name','ชื่อผู้จัดทำ'),value:String(d.sender_name??'').trim()},
+   {key:'email',ok:issueEmail(d.sender_email),label:T('Sender email','อีเมลผู้จัดทำ'),value:String(d.sender_email??'').trim()},
+   {key:'terms',ok:nonblank(d.terms),label:T('Purchase / payment terms','เงื่อนไขซื้อ / ชำระเงิน'),value:nonblank(d.terms)?T('Recorded','ระบุแล้ว'):''},
+   {key:'validity',ok:!until||(isoDay(until)&&isoDay(q.date)&&until>=q.date),label:T('Valid-until date (optional)','วันหมดอายุ (ไม่บังคับ)'),value:until||T('Not specified','ไม่ได้ระบุ')}
+  ];
+  const eligible=!!lead&&q.status==='Draft'&&!q.issued_at&&!booked;
+  const ready=eligible&&checks.every(c=>c.ok);
+  let total=null;try{const v=crmQuoteTotals(q).total;if(v!==null&&v!==undefined&&v!==''&&Number.isFinite(Number(v)))total=Number(v)}catch{}
+  return {checks,eligible,ready,total,provisional:!!lead&&(lead.origin==='line_intake'||/^LINE\s*#/.test(String(q.recipient??'')))};
+ }
+ function quoteReadinessCard(q){
+  if(!enabled('quote_issue')||q.status!=='Draft'||q.issued_at)return null;
+  const r=quoteReadiness(q), count=r.checks.filter(x=>x.ok).length;
+  const missing=r.checks.filter(x=>!x.ok).map(x=>x.label);
+  return h('div','aq-issue-readiness',h('div','between',h('strong','',T('Issuance readiness','ความพร้อมออกใบเสนอราคา')),pill(r.ready?T('Ready to review','พร้อมตรวจสอบ'):T('Not ready','ยังไม่พร้อม'),r.ready?'present':'held')),h('p','muted small',count+' / '+r.checks.length+' · '+(r.ready?T('Required fields complete. Confirm recipient, amount and terms.','ข้อมูลที่จำเป็นครบ โปรดตรวจผู้รับ ยอดเงิน และเงื่อนไข'):missing.length?T('Complete: ','กรอกเพิ่ม: ')+missing.join(' · '):T('This draft cannot be issued in its current state.','ร่างนี้ยังออกเอกสารไม่ได้ในสถานะปัจจุบัน'))),r.total===0?h('p','aq-issue-warning',T('Total is THB 0.00. Confirm an approved complimentary / zero-price offer or correct the price.','ยอดรวม 0.00 บาท ตรวจสอบราคาหรือยืนยันว่าเป็นรายการฟรีที่ได้รับอนุมัติ')):null,r.provisional?h('p','aq-issue-warning',T('Provisional customer identity: verify the recipient before issuing.','ข้อมูลลูกค้าจาก LINE ยังควรตรวจยืนยันชื่อผู้รับก่อนออกเอกสาร')):null,h('div','muted small aq-issue-version',T('Quotation readiness V2.1.1','ตรวจความพร้อมใบเสนอราคา V2.1.1')));
+ }
+ function openQuotePreparation(q,r){
+  const old=$('crm-modal');if(old){if(old.open)old.close();old.remove()}
+  const d=h('dialog','crm-modal');d.id='crm-modal';
+  const lead=crmLead(q.lead),close=()=>{if(d.open)d.close();d.remove()};
+  const canEdit=r.eligible&&!!lead;
+  const assignment=canEdit&&session?.role==='manager'&&!r.checks.find(x=>x.key==='owner').ok;
+  const edit=canEdit&&r.checks.some(x=>x.key!=='owner'&&!x.ok);
+  const actions=h('div','chips rowgap',
+   assignment?btn(T('Assign salesperson','มอบหมายเซลล์'),()=>{close();crmNewLead(null,lead)},'btn primary'):null,
+   edit?btn(T('Complete quotation details','กรอกข้อมูลใบเสนอราคา'),()=>{close();crmQuote(q.lead,q)},assignment?'btn':'btn primary'):null,
+   btn(T('Close','ปิด'),close));
+  const rows=r.checks.map(c=>h('div','aq-issue-row',h('div','',h('strong','',c.label),h('div','muted small',c.value||T('Missing','ยังไม่ระบุ'))),pill(c.ok?T('Complete','ครบ'):T('Check','ต้องแก้'),c.ok?'present':'held')));
+  d.append(h('div','between modal-title',h('h2','',T('Prepare quotation','เตรียมออกใบเสนอราคา'))),notice('Complete the saved fields below, then return to Quotations and issue. No quotation is issued or emailed here.','กรอกข้อมูลและบันทึกให้ครบ จากนั้นกลับมาที่ใบเสนอราคาแล้วกดออกเอกสาร หน้านี้ยังไม่ออกใบเสนอราคาหรือส่งอีเมล',true),h('div','aq-issue-checklist',...rows),!r.eligible?notice('This record is no longer an eligible draft. Refresh the CRM.','รายการนี้ไม่อยู่ในสถานะร่างที่ออกได้ กรุณารีเฟรช CRM',true):null,actions);
+  d.addEventListener('close',()=>d.remove(),{once:true});document.body.append(d);d.showModal();
+ }
+ let issuingQuote=false;
+ async function issue(q){
+  if(!enabled('quote_issue')||issuingQuote||saveInFlight)return;
+  const current=crmDemo.quotes.find(x=>x.id===q.id);
+  if(!current||current.version!==q.version){alert(T('Quotation changed. Refresh and review the saved draft before issuing.','ใบเสนอราคามีการเปลี่ยนแปลง กรุณารีเฟรชและตรวจฉบับร่างล่าสุดก่อนออกเอกสาร'));return}
+  const r=quoteReadiness(current);
+  if(!r.ready){openQuotePreparation(current,r);return}
+  if(r.total===null){alert(T('Saved total unavailable. Refresh and review the quotation.','ไม่พบยอดเงินที่บันทึก กรุณารีเฟรชและตรวจใบเสนอราคา'));return}
+  const warnings=[r.total===0?T('WARNING: Total is zero. Confirm that this complimentary offer is approved.','คำเตือน: ยอดรวมเป็นศูนย์ โปรดยืนยันว่าเป็นรายการฟรีที่ได้รับอนุมัติ'):'',r.provisional?T('WARNING: Verify the actual recipient of this LINE case.','คำเตือน: ตรวจสอบชื่อผู้รับจริงของงานขายจาก LINE'):''].filter(Boolean);
+  const message=[T('Issue this saved quotation?','ยืนยันออกใบเสนอราคาที่บันทึกไว้หรือไม่?'),T('Recipient: ','ผู้รับ: ')+String(current.recipient??''),T('Salesperson: ','ผู้ดูแล: ')+ownerName(crmLead(current.lead)?.owner),T('Total: ','ยอดรวม: ')+crmMoney(r.total),...warnings,T('Confirm the price, tax treatment and terms. Commercial details will be locked. No email is sent by this action.','โปรดยืนยันราคา วิธีคิดภาษี และเงื่อนไข รายละเอียดจะถูกล็อก ขั้นตอนนี้ยังไม่ส่งอีเมล')].join('\n\n');
+  if(!confirm(message))return;
+  issuingQuote=true;
+  try{
+   await commitAction({op:'quote_issue',id:current.id,lead:current.lead,version:current.version,confirmed:true});
+   render();if(crmCaseId)crmOpenCase(crmCaseId);const updated=crmDemo.quotes.find(x=>x.id===current.id);if(updated?.issued_at)crmQuotePreview(updated);
+  }catch(e){
+   const msg=String(e?.message||'');
+   alert(/HTTP 400/.test(msg)?T('The server rejected issuance. Review the saved salesperson, sender, terms and validity, then refresh.','ระบบยังไม่อนุญาตให้ออกใบเสนอราคา ตรวจข้อมูลเซลล์ ผู้จัดทำ อีเมล เงื่อนไข และวันที่ แล้วรีเฟรช')+'\n\n'+msg:T('Issuance was not confirmed. Refresh the CRM and check the record before retrying.','ยังยืนยันผลการออกใบเสนอราคาไม่ได้ กรุณารีเฟรชและตรวจสถานะก่อนลองใหม่')+'\n\n'+msg);
+   // No automatic retry: the original request could have reached the server.
+  }finally{issuingQuote=false}
  }
  function quoteStatus(q){
   crmForm(T('Update quotation response','บันทึกผลตอบรับใบเสนอราคา'),[field('Customer response','ผลตอบรับลูกค้า',crmSelect('status',[['Pending',T('Pending acceptance','รอตอบรับ')],['Accepted',T('Accepted','ตอบรับแล้ว')],['Declined',T('Declined','ปฏิเสธ')]],q.status)),h('p','muted small',T('Issued recipient, prices and terms remain fixed. Create another draft to revise the offer.','ชื่อผู้รับ ราคา และเงื่อนไขของฉบับที่ออกแล้วถูกล็อก สร้างร่างใหม่หากต้องแก้ข้อเสนอ'))],fd=>({op:'quote_save',id:q.id,lead:q.lead,version:q.version,recipient:q.recipient,address:q.address,external_ref:q.external_ref,date:q.date,lines:q.lines.map(l=>({...l,rate:String(l.rate)})),discount:String(q.discount),vat:q.vat===null?'':String(q.vat),tax_mode:q.tax_mode,details:q.details,status:value(fd,'status')}));
  }
- global.AQSalesWorkspace={apply,enabled,activity,activityCard,activitySection,emailComposer,emailPanel,funnel,funnelCounts,issue,quoteStatus};
+ global.AQSalesWorkspace={apply,enabled,activity,activityCard,activitySection,emailComposer,emailPanel,funnel,funnelCounts,issue,quoteStatus,quoteReadiness,quoteReadinessCard};
 })(window);
