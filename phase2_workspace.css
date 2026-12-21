@@ -4,3 +4,6 @@
 @media(prefers-reduced-motion:reduce){.p2-panel *{scroll-behavior:auto!important;transition:none!important}}
 .quote-line.p2-priced-line{grid-template-columns:minmax(130px,1fr) 80px 115px 105px auto}.p2-catalog-hint{grid-column:1/-1;margin:0}.quote-line.p2-priced-line input[readonly]{background:#eff5f7;color:#435b68}.p2-rule .field{min-width:0}.p2-rule input,.p2-rule select{max-width:100%}
 @media(max-width:760px){.quote-line.p2-priced-line{grid-template-columns:1fr 1fr}.quote-line.p2-priced-line>.field:first-child{grid-column:1/-1}.quote-line.p2-priced-line .remove-line{justify-self:end}.p2-line-discount{max-width:100%}}
+
+.p2-duplicate-comparison{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:12px 0}.p2-duplicate-comparison>section{min-width:0}.p2-duplicate-comparison .detail-grid{grid-template-columns:1fr}.p2-duplicate-evidence{overflow-wrap:anywhere}.p2-duplicate-comparison .message-text,.p2-duplicate-comparison .muted,.p2-duplicate h3{overflow-wrap:anywhere}
+@media(max-width:700px){.p2-duplicate-comparison{grid-template-columns:1fr}}

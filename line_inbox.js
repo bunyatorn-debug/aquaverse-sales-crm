@@ -1,11 +1,11 @@
 'use strict';
 // LINE inbox V1.4: human-confirmed push messages; recipient is resolved on the server.
-function linePanel(caseId=null){
+function linePanel(caseId=null,initialThreadId=null){
  const panel=h('section','panel line-panel line-chat-v3');
  const title=T('LINE inbox','กล่องข้อความ LINE');
  const host=h('div','rowgap line-chat-host');
  const layout=createLineLayout(panel,host,T,btn);
- let active=false,threadId=null,page=1,threadPage=1,scope='all',serial=0,timer=null,selectedCase='',directoryOpen=false,searchSerial=0;
+ let active=false,threadId=typeof initialThreadId==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(initialThreadId)?initialThreadId:null,page=1,threadPage=1,scope='all',serial=0,timer=null,selectedCase='',directoryOpen=false,searchSerial=0;
  const composeState=new Map(),inspectCache=new Map(),aiCache=new Map();let inSend=false;
  function draftFor(d){let x=composeState.get(d.id);if(!x||x.case_id!==d.case_id){x={case_id:d.case_id,text:'',request_id:null,error:''};composeState.set(d.id,x)}return x;}
  function panelVisible(){return panel.isConnected&&(!panel.closest('#drawer-body')||$('mask').classList.contains('open'))}
