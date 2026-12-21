@@ -1,0 +1,10 @@
+.aq-rec-intro{background:#f1faf8;border:1px solid #c8e2db;border-radius:12px;padding:16px 18px;margin:0 0 18px;color:#174c47}
+.aq-rec-intro-heading{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.aq-rec-intro p{margin:8px 0 0;line-height:1.55}
+.aq-rec-method{font-size:11px;font-weight:600;letter-spacing:.02em;padding:3px 7px;border:1px solid #bad4cd;border-radius:5px;background:white;color:#46645e}
+.aq-rec-badge{display:inline-flex;max-width:100%;align-items:center;border-radius:6px;padding:5px 8px;font-size:12px;font-weight:650;line-height:1.4;background:#edf2f5;color:#405663;white-space:normal}
+.aq-rec-tier-1{background:#e1f4eb;color:#176249}.aq-rec-tier-2{background:#e8f2f6;color:#245f77}.aq-rec-tier-3,.aq-rec-tier-4,.aq-rec-tier-5{background:#f6f1e4;color:#806120}.aq-rec-tier-6{background:#f0f1f3;color:#58616e}
+.aq-rec-reasons{padding:0 18px 14px;border-top:1px solid var(--line,#e1e7eb);font-size:13px;line-height:1.6}
+.aq-rec-next{padding-top:10px;color:#254e63;font-weight:600}.aq-rec-evidence{margin-top:5px}.aq-rec-evidence summary{cursor:pointer;color:#527179}.aq-rec-evidence ul{margin:8px 0;padding-left:20px}.aq-rec-evidence p{margin:8px 0 0}
+.aq-rec-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 14px}.aq-rec-tabs button[aria-pressed=true]{background:#e7f4f0;border-color:#3f9685;color:#176a58}
+@media(max-width:640px){.aq-rec-intro{padding:13px 14px}.aq-rec-reasons{padding-left:13px;padding-right:13px}.aq-rec-badge{font-size:11px}}
