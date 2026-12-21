@@ -92,7 +92,7 @@
   if(page!=='profile'&&!isManager()){v.append(notice('This page is available to managers.','หน้านี้สำหรับผู้จัดการ'));return;}
   if(!capabilities){v.append(notice('Team Workspace V3 is waiting for the server upgrade. Existing sales features remain available.','Team Workspace V3 กำลังรออัปเกรดฝั่งเซิร์ฟเวอร์ ฟีเจอร์งานขายเดิมยังใช้งานได้'));return;}
   const loading=h('div','loading',T('Loading workspace settings…','กำลังโหลดข้อมูลการตั้งค่า…'));v.append(loading);
-  try{const data=await api('team_state');if(serial!==loadSerial||current!==page||session?.username!==me||!v.isConnected||(page!=='profile'&&!isManager()))return;snapshot=data;profile=data.profile||profile;loading.remove();if(page==='team')renderTeam(v,data);else if(page==='profile')renderProfile(v,data);else renderEmailSettings(v,data);}
+  try{const data=await api('team_state');if(serial!==loadSerial||current!==page||session?.username!==me||!v.isConnected||(page!=='profile'&&!isManager()))return;snapshot=data;profile=data.profile||profile;loading.remove();if(page==='team'){renderTeam(v,data);global.AQPhase2Workspace?.renderTeamGroups(v);}else if(page==='profile')renderProfile(v,data);else renderEmailSettings(v,data);}
   catch(error){if(serial!==loadSerial||current!==page||session?.username!==me||!v.isConnected||(page!=='profile'&&!isManager()))return;loading.remove();v.append(notice(T('Could not load this page: ','โหลดหน้านี้ไม่ได้: ')+error.message,T('Could not load this page: ','โหลดหน้านี้ไม่ได้: ')+error.message,true),btn(T('Try again','ลองอีกครั้ง'),()=>renderPage(v,page)));}
  }
  global.AQTeamWorkspace=Object.freeze({apply,reset,supports,pages,render:renderPage,reason,profile:()=>profile,requiredFields});

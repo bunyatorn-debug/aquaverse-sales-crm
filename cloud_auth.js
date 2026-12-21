@@ -1,5 +1,6 @@
 'use strict';
-// Browser-scoped CRM auth session only. No customer records or passwords are persisted. All business calls use n8n.
+// Browser-scoped CRM auth session only. No customer records or passwords are persisted.
+// Business calls use n8n; private document delivery uses the pinned authenticated service.
 const AQAuth = (() => {
   let access='', refresh='', expires=0, refreshing=null, epoch=0, remembered=false, sessionId='';
   function cfg(){
@@ -75,6 +76,23 @@ const AQAuth = (() => {
     if(r.status===401){syncSaved();if(access===token)clear();throw Error('n8n CRM API — session rejected (HTTP 401). Sign in again.');}
     const d=await r.json().catch(()=>null);if(r.status===403&&typeof d?.detail==='string'&&/^CRM access not granted(?:[. ]|$)/.test(d.detail)){clear();throw Error('CRM access was suspended or is not granted. Contact a manager.');}if(!r.ok)throw retryable('n8n CRM API ('+route+') — HTTP '+r.status+(typeof d?.detail==='string'?': '+d.detail.slice(0,250):'. Check the workflow.'),r.status);if(gen!==epoch||sessionChanged()){if(gen===epoch)clear();throw Error('CRM session changed or ended. Sign in again.');}if(!d||typeof d!=='object')throw Error('Invalid CRM response');return d;
   }
+  async function fileAccess(id){
+    if(typeof id!=='string'||!/^([0-9a-f]{8}-)([0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id))throw Error('Choose a valid preserved document.');
+    const c=cfg(),origin='https://bmwcmfsraixtmjnjzhtz.supabase.co';
+    if(c.supabaseUrl.replace(/\/$/,'')!==origin)throw Error('Private file service is not configured for the approved CRM project.');
+    const gen=epoch,token=await currentToken();if(gen!==epoch||sessionChanged())throw Error('CRM session changed or ended. Sign in again.');
+    const r=await request(origin+'/functions/v1/aq-crm-file-access',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token,apikey:c.publishableKey},body:JSON.stringify({id}),cache:'no-store',credentials:'omit',redirect:'error'},'Private document service');
+    if(gen!==epoch||sessionChanged()){if(gen===epoch)clear();throw Error('CRM session changed or ended. Sign in again.');}
+    if(r.status===401){syncSaved();if(access===token)clear();throw Error('Private document service — session rejected (HTTP 401). Sign in again.');}
+    const d=await r.json().catch(()=>null);
+    if(!r.ok)throw retryable('Private document service — HTTP '+r.status+(typeof d?.detail==='string'?': '+d.detail.slice(0,250):typeof d?.error==='string'?': '+d.error.slice(0,250):'. The file could not be opened.'),r.status);
+    if(gen!==epoch||sessionChanged()){if(gen===epoch)clear();throw Error('CRM session changed or ended. Sign in again.');}
+    if(!d||d.id!==id||typeof d.download_url!=='string'||d.download_url.length>8192)throw Error('Invalid private document response.');
+    let url;try{url=new URL(d.download_url);}catch{throw Error('Invalid private document URL.');}
+    if(url.origin!==origin||url.protocol!=='https:'||url.username||url.password||!url.pathname.startsWith('/storage/v1/object/sign/aq-crm-documents/'))throw Error('Private document URL is outside the approved storage bucket.');
+    const seconds=Number(d.expires_in);if(!Number.isFinite(seconds)||seconds<=0||seconds>120)throw Error('Invalid private document expiry.');
+    return {id:d.id,filename:d.filename,bytes:d.bytes,download_url:url.href,expires_in:seconds};
+  }
   async function signOut(){try{syncSaved()}catch{}const t=access;clear();if(t){try{await authRequest('logout?scope=local',{},t)}catch{}}}
-  return Object.freeze({signIn,startGoogle,googleCallback,call,signOut,clear,remember,restore,sessionChanged,sessionKey,hasSavedSession:()=>remembered,isSignedIn:()=>!!access});
+  return Object.freeze({signIn,startGoogle,googleCallback,call,fileAccess,signOut,clear,remember,restore,sessionChanged,sessionKey,hasSavedSession:()=>remembered,isSignedIn:()=>!!access});
 })();

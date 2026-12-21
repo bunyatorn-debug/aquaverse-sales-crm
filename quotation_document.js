@@ -24,12 +24,20 @@
     const sourceTotals = context.totals || q.totals;
     if (!blank && (!sourceTotals || sourceTotals.total === null || sourceTotals.total === undefined || !Number.isFinite(Number(sourceTotals.total)))) throw new Error('Saved quotation totals are required. Reload the quotation and try again.');
     if (!blank && !['exclusive', 'inclusive', 'net_as_quoted'].includes(q.tax_mode)) throw new Error('The saved quotation has no valid pricing treatment.');
-    const totals = blank ? { subtotal: null, discount: null, vat: null, total: null } : Object.fromEntries(['subtotal', 'discount', 'net', 'vat', 'total'].map(k => [k, sourceTotals[k] === null || sourceTotals[k] === undefined ? null : Number(sourceTotals[k])]));
+    const totals = blank ? { subtotal: null, discount: null, vat: null, total: null } : Object.fromEntries(['gross_subtotal', 'line_discount_total', 'subtotal', 'discount', 'net', 'vat', 'total'].map(k => [k, sourceTotals[k] === null || sourceTotals[k] === undefined ? null : Number(sourceTotals[k])]));
     if (Object.values(totals).some(v => v !== null && (!Number.isFinite(v) || v < 0))) throw new Error('Invalid saved quotation totals.');
     const lines = blank ? Array.from({ length: 7 }, () => ({ description: '', qty: '', rate: '', total: '' })) : (q.lines || []).map(x => {
       const qty = Number(x.qty), rate = Number(x.rate);
       if (!Number.isInteger(qty) || qty < 1 || qty > 100000 || !Number.isFinite(rate) || rate < 0 || rate > 100000000) throw new Error('Invalid saved quotation line.');
-      return { description: clean(x.description), qty, rate, total: Math.round(qty * Math.round(rate * 100)) / 100 };
+      const discount = Number(x.discount_pct || 0);
+      if (!Number.isFinite(discount) || discount < 0 || discount > 100) throw new Error('Invalid saved line discount.');
+      const gross = x.gross_total === undefined || x.gross_total === null ? Math.round(qty * Math.round(rate * 100)) / 100 : Number(x.gross_total);
+      const total = x.line_total === undefined || x.line_total === null ? Math.round((gross - Math.round(gross * discount) / 100) * 100) / 100 : Number(x.line_total);
+      if (!Number.isFinite(gross) || !Number.isFinite(total) || gross < 0 || total < 0 || total > gross) throw new Error('Invalid saved line amount.');
+      let description = clean(x.description);
+      if (discount > 0) description += '\n' + (language === 'th' ? 'ส่วนลดรายการ ' : 'Line discount ') + discount + '%';
+      if (x.pricing_snapshot?.model === 'tiered' || x.pricing_snapshot?.pricing_model === 'tiered' || Math.round(gross * 100) !== qty * Math.round(rate * 100)) description += '\n' + (language === 'th' ? 'ราคาต่อหน่วยแสดงค่าเฉลี่ย; ยึดยอดรายการที่บันทึก' : 'Unit price shows the effective average. Saved line total applies.');
+      return { description, qty, rate, total };
     });
     if (!lines.length || lines.length > 100) throw new Error('A quotation must have 1 to 100 line items.');
     const sender = blank ? { name: '', email: '', phone: '' } : { name: clean(d.sender_name || context.sender?.name || context.ownerName), email: clean(d.sender_email || context.sender?.email), phone: clean(d.sender_phone || context.sender?.phone) };
@@ -67,7 +75,11 @@
   }
   function totalRows(m) {
     const rows = [];
-    if (m.blank || m.totals.discount > 0 || m.totals.vat !== null) rows.push([t(m, 'Subtotal', 'รวมก่อนส่วนลด'), m.totals.subtotal]);
+    if (m.totals.line_discount_total > 0) {
+      rows.push([t(m, 'Gross line amount', 'ยอดก่อนส่วนลดรายการ'), m.totals.gross_subtotal]);
+      rows.push([t(m, 'Line discounts', 'ส่วนลดรายรายการ'), m.totals.line_discount_total, 'discount']);
+    }
+    if (m.blank || m.totals.discount > 0 || m.totals.vat !== null || m.totals.line_discount_total > 0) rows.push([t(m, m.totals.line_discount_total > 0 ? 'Subtotal after line discounts' : 'Subtotal', m.totals.line_discount_total > 0 ? 'ยอดหลังส่วนลดรายการ' : 'รวมก่อนส่วนลด'), m.totals.subtotal]);
     if (m.blank || m.totals.discount > 0) rows.push([t(m, 'Discount', 'ส่วนลด'), m.totals.discount, 'discount']);
     if (m.blank || m.totals.vat !== null) rows.push(['VAT', m.totals.vat]);
     rows.push([t(m, 'Total', 'ยอดรวม'), m.totals.total, 'total']);
