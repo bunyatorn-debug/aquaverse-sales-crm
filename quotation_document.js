@@ -51,6 +51,14 @@
       taxMode: clean(q.tax_mode), vat: q.vat === '' || q.vat === null || q.vat === undefined ? null : Number(q.vat),
       title: clean(d.document_title) || (d.agent ? (language === 'th' ? 'การจองผ่านเอเจนต์กับ Columbia Pictures Aquaverse' : 'Agent Guest booking with Columbia Pictures Aquaverse') : (language === 'th' ? 'ใบเสนอราคา · Columbia Pictures Aquaverse' : 'Quotation · Columbia Pictures Aquaverse'))
     };
+    if (d.terms_style !== undefined && d.terms_style !== '') {
+      if (!['plain', 'structured', 'legacy_red'].includes(d.terms_style)) throw new Error('Unsupported quotation terms style.');
+      m.termsStyle = d.terms_style;
+    }
+    if (d.signature_mode !== undefined && d.signature_mode !== '') {
+      if (!['none', 'customer', 'both'].includes(d.signature_mode)) throw new Error('Unsupported quotation signature mode.');
+      m.signatureMode = d.signature_mode;
+    }
     if (JSON.stringify(m).length > 500000 || m.lines.some(x => x.description.length > 20000) || m.title.length > 300 || m.recipient.length > 500 || m.address.length > 4000 || [m.contactName, m.email, m.phone, ...Object.values(m.sender)].some(x => x.length > 500)) throw new Error('Quotation content is too large to export.');
     return m;
   }
@@ -99,6 +107,37 @@
     }
     return rows.length ? rows : [{ text: '' }];
   }
+  // Shared plain-text grammar for HTML and PDF; no HTML interpretation.
+  function termRows(m, value) {
+    return clean(value).split('\n').map(raw => {
+      if (!raw.trim()) return { kind: 'space', text: '' };
+      if (m.termsStyle === 'structured') {
+        const heading = raw.match(/^\s*#{1,3}\s+(.+)$/);
+        if (heading) return { kind: 'heading', text: heading[1] };
+        const bullet = raw.match(/^\s*[-*•]\s+(.+)$/);
+        if (bullet) return { kind: 'bullet', text: bullet[1] };
+      }
+      return { kind: 'text', text: raw };
+    });
+  }
+  function signatureParties(m) {
+    if (m.signatureMode === 'customer') return [t(m, 'Signature', 'ลงนาม')];
+    if (m.signatureMode === 'both') return [t(m, 'Customer signature', 'ลายเซ็นลูกค้า'), t(m, 'Aquaverse countersignature', 'ลายเซ็นตัวแทน Aquaverse')];
+    return [];
+  }
+  function signatureLabels(m) { return [t(m,'Signature','ลายเซ็น'),t(m,'Date','วันที่'),t(m,'Printed name','ชื่อ-นามสกุล')]; }
+  function signatureDocument(m) {
+    const parties = signatureParties(m);
+    if (!parties.length) return null;
+    const section = node('section','aq-q-section aq-q-signatures');
+    for (const party of parties) {
+      const block = node('div','aq-q-signature-block'), fields = node('div','aq-q-signature-fields');
+      block.append(node('h2','',party));
+      for (const label of signatureLabels(m)) fields.append(node('div','aq-q-signature-field',label));
+      block.append(fields); section.append(block);
+    }
+    return section;
+  }
   function buildDocument(m) {
     const article = node('article', 'aq-quote-document'); article.lang = m.language;
     const brand = node('div', 'aq-q-brand'), logo = node('img', '', undefined); logo.src = LOGO; logo.alt = 'Columbia Pictures Aquaverse Thailand'; brand.append(logo);
@@ -134,7 +173,27 @@
     const totals = node('div', 'aq-q-totals');
     for (const [label, amount, kind] of totalRows(m)) { const row = node('div', 'aq-q-total-row ' + (kind === 'total' ? 'aq-q-grand' : '')); row.append(node('span', '', label), node('strong', '', m.blank ? '________________' : (kind === 'discount' && amount > 0 ? '- ' : '') + money(amount))); totals.append(row); }
     totals.append(node('p', 'aq-q-tax', taxText(m))); products.append(totals); body.append(products);
-    const terms = node('section', 'aq-q-section aq-q-purchase'); terms.append(node('h2', '', t(m, 'Purchase terms', 'เงื่อนไขซื้อ')), node('p', 'aq-q-pre aq-q-terms', m.details.terms || (m.blank ? '________________________________________________________________\n\n________________________________________________________________' : t(m, 'No additional terms recorded.', 'ยังไม่ระบุเงื่อนไขเพิ่มเติม')))); body.append(terms);
+    const terms = node('section', 'aq-q-section aq-q-purchase');
+    const termsValue = m.details.terms || (m.blank ? '________________________________________________________________\n\n________________________________________________________________' : t(m, 'No additional terms recorded.', 'ยังไม่ระบุเงื่อนไขเพิ่มเติม'));
+    if (!m.termsStyle || m.termsStyle === 'legacy_red') {
+      terms.append(node('h2', '', t(m, 'Purchase terms', 'เงื่อนไขซื้อ')), node('p', 'aq-q-pre aq-q-terms', termsValue));
+    } else {
+      terms.append(node('h2', '', t(m, 'Terms', 'เงื่อนไข')));
+      const content = node('div','aq-q-flex-terms'); let list = null;
+      for (const r of termRows(m, termsValue)) {
+        if (r.kind === 'bullet') {
+          if (!list) { list = node('ul','aq-q-term-list'); content.append(list); }
+          list.append(node('li','',r.text));
+        } else {
+          list = null;
+          if (r.kind === 'space') { const gap=node('div','aq-q-term-space'); gap.setAttribute('aria-hidden','true'); content.append(gap); }
+          else content.append(node(r.kind === 'heading' ? 'h3' : 'p', r.kind === 'heading' ? 'aq-q-term-heading' : 'aq-q-pre', r.text));
+        }
+      }
+      terms.append(content);
+    }
+    body.append(terms);
+    const signatures = signatureDocument(m); if (signatures) body.append(signatures);
     const sender = node('section', 'aq-q-section aq-q-contact'); sender.append(node('h2', '', t(m, 'Questions? Contact me', 'สอบถามเพิ่มเติม')));
     if (m.sender.name && !m.blank) { const initials = m.sender.name.trim().split(/\s+/).slice(0,2).map(s=>Array.from(s)[0] || '').join('').toUpperCase(); if (initials) { const avatar = node('div','aq-q-avatar',initials); avatar.setAttribute('aria-hidden','true'); sender.append(avatar); } }
     for (const value of [m.sender.name, m.sender.email, m.sender.phone]) if (value) sender.append(node('p', '', value));
@@ -271,15 +330,44 @@
     }
     paragraph(taxText(m), { size: 10, color: COLOR.muted, lineHeight: 17, after: 21 });
     const termsText = m.details.terms || (m.blank ? '_____________________________________________________________________\n\n_____________________________________________________________________' : t(m, 'No additional terms recorded.', 'ยังไม่ระบุเงื่อนไขเพิ่มเติม'));
-    const termsLines = lines(termsText, width, 12.5, true);
-    ensure(Math.min(250, 30 + termsLines.length * 21 + 23));
-    heading(t(m, 'Purchase terms', 'เงื่อนไขซื้อ'));
-    for (const termLine of termsLines) {
-      if (y + 21 > PAGE.bottom) { newPage(); heading(t(m, 'Purchase terms (continued)', 'เงื่อนไขซื้อ (ต่อ)')); }
-      textLine(termLine, left, y, 12.5, true, COLOR.red); y += 21;
+    if (!m.termsStyle || m.termsStyle === 'legacy_red') {
+      const termsLines = lines(termsText, width, 12.5, true);
+      ensure(Math.min(250, 30 + termsLines.length * 21 + 23));
+      heading(t(m, 'Purchase terms', 'เงื่อนไขซื้อ'));
+      for (const termLine of termsLines) {
+        if (y + 21 > PAGE.bottom) { newPage(); heading(t(m, 'Purchase terms (continued)', 'เงื่อนไขซื้อ (ต่อ)')); }
+        textLine(termLine, left, y, 12.5, true, COLOR.red); y += 21;
+      }
+      y += 23;
+    } else {
+      ensure(100); heading(t(m,'Terms','เงื่อนไข'));
+      for (const row of termRows(m, termsText)) {
+        if (row.kind === 'space') { if (y + 10 <= PAGE.bottom) y += 10; continue; }
+        const bold = row.kind === 'heading', bullet = row.kind === 'bullet', indent = bullet ? 20 : 0;
+        const ls = lines(row.text, width - indent, 12.5, bold);
+        if (bold && y + Math.min(ls.length * 21 + 24, 90) > PAGE.bottom) { newPage(); heading(t(m,'Terms (continued)','เงื่อนไข (ต่อ)')); }
+        for (let i=0;i<ls.length;i++) {
+          if (y+21>PAGE.bottom) { newPage(); heading(t(m,'Terms (continued)','เงื่อนไข (ต่อ)')); }
+          if (bullet && i===0) textLine('•',left+5,y,12.5,false);
+          textLine(ls[i],left+indent,y,12.5,bold,COLOR.ink); y+=21;
+        }
+        if (bold) y+=5;
+      }
+      y += 23;
     }
-    y += 23;
-    ensure(210); heading(t(m, 'Questions? Contact me', 'สอบถามเพิ่มเติม'));
+    // Keep each signature block together and provide generous wet-signature space.
+    for (const party of signatureParties(m)) {
+      ensure(194); heading(party);
+      const half = width*.36, dateX = left + width*.52, labels = signatureLabels(m);
+      y += 54; rule(y,left,half,COLOR.ink); rule(y,dateX,half,COLOR.ink);
+      textLine(labels[0],left,y+6,11.5,false,COLOR.muted); textLine(labels[1],dateX,y+6,11.5,false,COLOR.muted);
+      y += 64; rule(y,left,half,COLOR.ink); textLine(labels[2],left,y+6,11.5,false,COLOR.muted); y += 42;
+    }
+    const flexible = !!(m.termsStyle || m.signatureMode);
+    const contactLines = [m.sender.name, m.sender.email, m.sender.phone].filter(Boolean);
+    const legalText = 'Amazon Falls Co. Ltd. (Head Office)\n888 Moo 8, Na Jomtien, Sattahip\nChonburi, 20250\nThailand';
+    const contactHeight = 30 + (contactLines.length ? lines(contactLines.join('\n'), width, 12.5).length * 21 + 15 : 0) + lines(legalText, width, 12.5).length * 21;
+    ensure(flexible ? Math.min(contactHeight, PAGE.bottom - PAGE.margin - 40) : 210); heading(t(m, 'Questions? Contact me', 'สอบถามเพิ่มเติม'));
     const senderLines = [m.sender.name, m.sender.email, m.sender.phone].filter(Boolean);
     if (senderLines.length) paragraph(senderLines.join('\n'), { after: 15 });
     paragraph('Amazon Falls Co. Ltd. (Head Office)\n888 Moo 8, Na Jomtien, Sattahip\nChonburi, 20250\nThailand', { after: 0 });

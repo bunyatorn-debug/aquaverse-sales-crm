@@ -40,3 +40,8 @@
  body.aq-print-quotation .aq-q-totals{width:46%;min-width:0}
  body.aq-print-quotation .aq-q-export-footer{display:none!important}
 }
+
+/* Optional flexible terms and wet signatures; legacy .aq-q-terms remains unchanged. */
+.aq-quote-document .aq-q-flex-terms{color:#33475b;font-weight:400}.aq-quote-document .aq-q-flex-terms p{white-space:pre-wrap;overflow-wrap:anywhere}.aq-quote-document .aq-q-flex-terms h3{font-weight:700;margin:12px 0 5px}.aq-quote-document .aq-q-term-list{margin:3px 0 7px;padding-inline-start:28px}.aq-quote-document .aq-q-term-list li{white-space:pre-wrap;overflow-wrap:anywhere}.aq-q-term-space{height:10px}.aq-q-signature-block{margin:38px 0 42px;break-inside:avoid;page-break-inside:avoid}.aq-q-signature-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:58px 14%;max-width:850px;padding-top:44px}.aq-q-signature-field{border-top:1px solid #33475b;padding-top:4px;font-size:13px;font-weight:400}.aq-q-signature-field:last-child{grid-column:1}.aq-quote-document .aq-q-signature-block h2{margin-bottom:0}.aq-q-signature-fields>*{min-width:0}.aq-q-signature-help{font-size:12px;line-height:1.6;color:var(--muted,#607184)}
+@media(max-width:480px){.aq-q-signature-fields{gap:46px 9%;padding-top:35px}.aq-q-signature-field{font-size:11px}}
+@media print{.aq-q-signature-block{break-inside:avoid;page-break-inside:avoid;margin:26px 0 30px}.aq-q-signature-fields{padding-top:34px;gap:42px 14%}.aq-q-signature-field{font-size:9pt}}
