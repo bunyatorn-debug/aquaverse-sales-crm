@@ -26,7 +26,25 @@ const AQAuth = (() => {
     epoch++;access=d.access;refresh=d.refresh;expires=d.expires;sessionId=d.sessionId;refreshing=null;remembered=true;return true;
   }
   function retryable(message,status){const e=Error(message);e.retryable=status===undefined||status===408||status===429||status>=500;return e;}
-  async function request(url,opts,stage){try{return await fetch(url,opts)}catch{throw retryable(stage+' — connection failed (network/CORS). Check service status or contact the administrator.')}}
+  const requestTimeoutMs=20000;
+  async function request(url,opts,stage){
+    const controller=new AbortController();let timer,timedOut=false;
+    const deadline=new Promise((_,reject)=>{timer=setTimeout(()=>{timedOut=true;controller.abort();reject(retryable(stage+' — request timed out. Refresh the status before repeating a change.'));},requestTimeoutMs);});
+    try{
+      // All callers consume JSON; include response-body reads in the same deadline.
+      const complete=async()=>{const r=await fetch(url,{...opts,signal:controller.signal});const body=await r.text();return {ok:r.ok,status:r.status,json:async()=>JSON.parse(body)};};
+      return await Promise.race([complete(),deadline]);
+    }catch{throw retryable(timedOut?stage+' — request timed out. Refresh the status before repeating a change.':stage+' — connection failed (network/CORS). Check service status or contact the administrator.');}
+    finally{clearTimeout(timer);}
+  }
+  async function refreshUnderLock(renew){
+    if(typeof navigator==='undefined'||!navigator.locks?.request)return renew();
+    const controller=new AbortController();let timer,acquired=false;
+    const deadline=new Promise((_,reject)=>{timer=setTimeout(()=>{if(!acquired){controller.abort();reject(retryable('Saved session refresh is waiting in another tab. Close that tab or retry this page.'));}},requestTimeoutMs);});
+    try{return await Promise.race([navigator.locks.request(sessionKey+'-refresh',{signal:controller.signal},()=>{if(controller.signal.aborted)throw retryable('Saved session refresh timed out. Retry this page.');acquired=true;clearTimeout(timer);return renew();}),deadline]);}
+    catch(e){if(controller.signal.aborted)throw retryable('Saved session refresh is waiting in another tab. Close that tab or retry this page.');throw e;}
+    finally{clearTimeout(timer);}
+  }
   function b64url(bytes){return btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');}
   async function startGoogle(){
     clear(true);const gen=epoch,c=cfg();const here=new URL(location.href),target=new URL(callbackUrl);
@@ -66,7 +84,7 @@ const AQAuth = (() => {
         const d=await authRequest('token?grant_type=refresh_token',{refresh_token:refresh});
         if(gen!==epoch)throw Error('Session changed');if(sessionChanged()){clear();throw Error('CRM session changed or ended. Sign in again.');}install(d);return access;};
       // Chrome Web Locks coordinates refresh-token rotation between CRM tabs.
-      const pending=typeof navigator!=='undefined'&&navigator.locks?.request?navigator.locks.request(sessionKey+'-refresh',renew):renew();
+      const pending=refreshUnderLock(renew);
       refreshing=pending.catch(e=>{if(gen===epoch&&!e.retryable)clear();throw e}).finally(()=>{if(gen===epoch)refreshing=null;});
     }return await refreshing;
   }
