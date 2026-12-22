@@ -756,7 +756,7 @@
     function dirty() {
       const signature = snapshot(), previous = quotePreviews.get(form);
       if ((previous?.valid || previous?.pending) && previous.signature === signature) return;
-      quotePreviews.set(form, {valid: false, pending: true, signature}); request++; clearTimeout(timer);
+      quotePreviews.set(form, {valid: false, pending: true, signature}); form.dispatchEvent(new Event('aq-quote-pricing')); request++; clearTimeout(timer);
       status.textContent = T('Checking line prices and totals…', 'กำลังตรวจราคารายการและยอดรวม…');
       timer = setTimeout(preview, 250);
     }
@@ -770,14 +770,27 @@
         const data = await call('quote_lines_preview', input); if (!current(form) || sequence !== request || before !== snapshot()) return;
         if (!Array.isArray(data.lines) || data.lines.length !== lines.children.length || !data.totals) throw Error(T('Unexpected pricing calculation response.', 'รูปแบบผลคำนวณราคาไม่ถูกต้อง'));
         [...lines.children].forEach((row, index) => { if (row.dataset.productId) row.querySelector('[name=rate]').value = data.lines[index].rate; });
-        const totals = data.totals; total.replaceChildren(h('div', 'between', T('Gross line amount', 'ยอดรายการก่อนส่วนลด'), crmMoney(totals.gross_subtotal ?? totals.subtotal)), h('div', 'between', T('Line discounts', 'ส่วนลดรายรายการ'), crmMoney(totals.line_discount_total ?? 0)), h('div', 'between', T('Subtotal after line discounts', 'ยอดหลังส่วนลดรายรายการ'), crmMoney(totals.subtotal)), h('div', 'between', T('Document discount', 'ส่วนลดรวมเอกสาร'), crmMoney(totals.discount)), h('div', 'between', 'VAT', totals.vat === null ? '—' : crmMoney(totals.vat)), h('div', 'between total-line', T('Calculated total', 'ยอดรวมที่คำนวณแล้ว'), h('strong', '', crmMoney(totals.total))));
-        quotePreviews.set(form, {valid: true, signature: snapshot()}); status.textContent = T('Price calculation checked. Quotation amounts are checked again when you save.', 'ตรวจผลคำนวณราคาแล้ว ระบบตรวจยอดอีกครั้งเมื่อบันทึก');
-      } catch (err) { if (current(form) && sequence === request) { status.textContent = err.message; quotePreviews.set(form, {valid: false, signature: ''}); } }
+        const totals = data.totals; const totalRow = (label, amount) => h('div', 'between', h('span', '', label), h('span', '', amount)); total.replaceChildren(totalRow(T('Gross line amount', 'ยอดรายการก่อนส่วนลด'), crmMoney(totals.gross_subtotal ?? totals.subtotal)), totalRow(T('Line discounts', 'ส่วนลดรายรายการ'), crmMoney(totals.line_discount_total ?? 0)), totalRow(T('Subtotal after line discounts', 'ยอดหลังส่วนลดรายรายการ'), crmMoney(totals.subtotal)), totalRow(T('Document discount', 'ส่วนลดรวมเอกสาร'), crmMoney(totals.discount)), totalRow('VAT', totals.vat === null ? '—' : crmMoney(totals.vat)), h('div', 'between total-line', h('span', '', T('Calculated total', 'ยอดรวมที่คำนวณแล้ว')), h('strong', '', crmMoney(totals.total))));
+        quotePreviews.set(form, {valid: true, signature: snapshot(), data: {lines: data.lines, totals: data.totals}}); form.dispatchEvent(new Event('aq-quote-pricing')); status.textContent = T('Price calculation checked. Quotation amounts are checked again when you save.', 'ตรวจผลคำนวณราคาแล้ว ระบบตรวจยอดอีกครั้งเมื่อบันทึก');
+      } catch (err) { if (current(form) && sequence === request) { status.textContent = err.message; quotePreviews.set(form, {valid: false, signature: ''}); form.dispatchEvent(new Event('aq-quote-pricing')); } }
     }
     const events = [lines, discount, vat, mode]; for (const node of events) { node.addEventListener('input', dirty); node.addEventListener('change', dirty); }
     const observer = new MutationObserver(dirty); observer.observe(lines, {childList: true});
-    const parentDialog = form.closest('dialog'); parentDialog?.addEventListener('close', () => { observer.disconnect(); clearTimeout(timer); request++; }, {once: true});
+    const parentDialog = form.closest('dialog');
+    // A queued close event for a prior form must not cancel a newly opened form.
+    function stopPricing() {
+      if (parentDialog?.open && form.isConnected) return;
+      observer.disconnect(); clearTimeout(timer); request++;
+      parentDialog?.removeEventListener('close', stopPricing);
+      quotePreviews.delete(form);
+    }
+    parentDialog?.addEventListener('close', stopPricing);
     form.aqQuotePricingSignature = snapshot; dirty();
+  }
+  // Return only the currently validated pricing response; never reuse an outdated result.
+  function quotePricingSnapshot(form) {
+    const result = quotePreviews.get(form);
+    return enabled('pricing') && current(form) && result?.valid && result.signature === form.aqQuotePricingSignature?.() && result.data ? structuredClone(result.data) : null;
   }
   function assertQuotePreview(form) {
     if (!enabled('pricing')) return;
@@ -913,5 +926,5 @@
     await load();
   }
   // Module renderers are kept in this file so capability checks and transport remain shared.
-  global.AQPhase2Workspace = Object.freeze({VERSION, configure, reset, enabled, scopeCapabilities, scopeExtras, directoryScope, searchInput, renderData, renderInbox, takeLineThread, renderScopedRecords, renderTeamGroups, attachCustomer, attachContactTools, openHistory, pricingEditor, metadataEditor, catalogPicker, attachQuoteLine, readQuoteLine, enhanceQuoteForm, assertQuotePreview, parseCSV, validateImportRows, safeCSV});
+  global.AQPhase2Workspace = Object.freeze({VERSION, configure, reset, enabled, scopeCapabilities, scopeExtras, directoryScope, searchInput, renderData, renderInbox, takeLineThread, renderScopedRecords, renderTeamGroups, attachCustomer, attachContactTools, openHistory, pricingEditor, metadataEditor, catalogPicker, attachQuoteLine, readQuoteLine, enhanceQuoteForm, assertQuotePreview, quotePricingSnapshot, parseCSV, validateImportRows, safeCSV});
 })(window);

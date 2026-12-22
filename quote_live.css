@@ -1,0 +1,25 @@
+/* Only quotation edit dialogs opt in. Other CRM forms are untouched. */
+.crm-modal.aq-quote-live-dialog{box-sizing:border-box;width:min(1720px,calc(100vw - 24px));max-width:none;height:calc(100dvh - 24px);max-height:none;padding:0;overflow:hidden;background:#fff}
+.crm-modal.aq-quote-live-expanded{width:100vw;height:100dvh;margin:0;border-radius:0;border:0}
+.aq-live-form.crm-form{display:flex;height:100%;min-height:0;gap:0;overflow:hidden}
+.aq-live-form>.modal-title{flex:none;padding:12px 18px;margin:0;border-bottom:1px solid #dbe5eb;background:#fff;align-items:center;gap:10px}
+.aq-live-head-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.aq-live-form>.modal-title h2{margin:0;font-size:19px}
+.aq-live-body{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);flex:1;min-height:0;overflow:hidden}
+.aq-live-editor{overflow:auto;min-width:0;min-height:0;display:flex;flex-direction:column;gap:14px;padding:18px 20px 24px;overscroll-behavior:contain}
+.aq-live-editor>*{flex:none;min-width:0}
+.aq-live-editor .quote-line.p2-priced-line{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) auto}
+.aq-live-editor .quote-line.p2-priced-line>.field:first-child{grid-column:1/-1}
+.aq-live-editor .quote-line.p2-priced-line .remove-line{align-self:end}
+.aq-live-preview{display:flex;flex-direction:column;min-width:0;min-height:0;background:#e9eef2;border-left:1px solid #dbe5eb;overflow:hidden}
+.aq-live-toolbar{padding:10px 12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:#fff;flex:none;border-bottom:1px solid #dbe5eb}
+.aq-live-toolbar strong{margin-right:auto;font-size:13px}.aq-live-toolbar select{width:auto;max-width:100%;min-width:0;font-size:12px;padding:7px}
+.aq-live-status{margin:0;padding:9px 12px;font-size:12px;line-height:1.5;color:#425b70;background:#f7fafc;border-bottom:1px solid #dbe5eb;flex:none}
+.aq-live-sheet{flex:1;min-height:0;overflow:auto;padding:14px;display:block;overscroll-behavior:contain}
+.aq-live-canvas{display:block;max-width:none;height:auto;background:#fff;box-shadow:0 3px 16px #20354626;margin:0 auto;aspect-ratio:794/1123}
+.aq-live-canvas[hidden],.aq-live-placeholder[hidden]{display:none}.aq-live-updating .aq-live-canvas{opacity:.55}
+.aq-live-placeholder{padding:20px;color:#425b70;text-align:center}
+.aq-live-pages{display:flex;justify-content:center;align-items:center;gap:12px;padding:8px;background:white;border-top:1px solid #dbe5eb;flex:none;font-size:13px}
+.aq-live-footer{flex:none;background:#fff;padding:10px 18px;border-top:1px solid #dbe5eb}.aq-live-footer .form-error{margin:0}.aq-live-footer .form-error:not(:empty){margin-bottom:8px}
+.aq-live-mobile-tabs{display:none}.aq-live-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:pre-wrap;border:0}
+@media(max-width:900px){.crm-modal.aq-quote-live-dialog{width:100vw;height:100dvh;margin:0;border-radius:0;border:0}.aq-live-mobile-tabs{display:flex;gap:8px;padding:8px 12px;border-bottom:1px solid #dbe5eb;flex:none}.aq-live-mobile-tabs .btn{flex:1}.aq-live-mobile-tabs [aria-pressed=true]{background:#e0eff9;border-color:#176da2;color:#174f70}.aq-live-body{grid-template-columns:minmax(0,1fr)}.aq-live-body[data-mobile-view=edit] .aq-live-preview,.aq-live-body[data-mobile-view=preview] .aq-live-editor{display:none}.aq-live-editor{padding:12px}.aq-live-preview{border-left:0}.aq-live-form>.modal-title{padding:8px 12px}.aq-live-head-actions button:first-child{display:none}.aq-live-form>.modal-title h2{font-size:15px}.aq-live-toolbar{padding:8px}.aq-live-footer{padding:8px 12px}.aq-live-editor .quote-line.p2-priced-line{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.aq-live-editor .quote-line.p2-priced-line>.field:first-child{grid-column:1/-1}}

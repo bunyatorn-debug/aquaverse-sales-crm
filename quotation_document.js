@@ -76,6 +76,7 @@
     return rows;
   }
   function taxText(m) {
+    if (m.previewPending) return t(m, 'Pricing incomplete or awaiting validation — amounts not shown', 'ราคาไม่ครบหรือรอตรวจสอบ — ยังไม่แสดงยอดเงิน');
     if (m.blank) return t(m, 'Pricing / VAT: ______________________________', 'วิธีคิดราคา / VAT: ______________________________');
     if (m.taxMode === 'inclusive') return t(m, 'Prices include VAT', 'ราคารวม VAT') + (m.vat !== null ? ' ' + m.vat + '%' : '');
     if (m.taxMode === 'exclusive') return t(m, 'VAT added to the price', 'บวก VAT จากราคา') + (m.vat !== null ? ' ' + m.vat + '%' : '');
@@ -391,6 +392,34 @@
     return libraryPromise;
   }
   async function loadLogo() { const img = new Image(); img.src = LOGO; await img.decode(); return img; }
+  // The live preview and PDF use the same layout commands and drawing code.
+  function paintPage(ctx, commands, logo, scale) {
+      ctx.setTransform(scale, 0, 0, scale, 0, 0); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, PAGE.width, PAGE.height);
+      for (const command of commands) {
+        if (command.type === 'text') { ctx.font = (command.bold ? '700' : '400') + ' ' + command.size + 'px ' + FONT; ctx.fillStyle = command.color; ctx.textBaseline = 'top'; ctx.textAlign = command.align || 'left'; ctx.fillText(command.text, command.x, command.y); }
+        else if (command.type === 'logo') ctx.drawImage(logo, command.x, command.y, command.width, command.height);
+        else if (command.type === 'rect') { if (command.fill) { ctx.fillStyle = command.fill; ctx.fillRect(command.x, command.y, command.width, command.height); } if (command.stroke) { ctx.strokeStyle = command.stroke; ctx.lineWidth = .7; ctx.strokeRect(command.x, command.y, command.width, command.height); } }
+        else if (command.type === 'line') { ctx.strokeStyle = command.color; ctx.lineWidth = .7; ctx.beginPath(); ctx.moveTo(command.x, command.y); ctx.lineTo(command.x + command.width, command.y); ctx.stroke(); }
+      }
+  }
+  let previewAssets;
+  async function preparePreview(quote, context = {}) {
+    const m = model(quote, context);
+    if (context.previewPending) {
+      m.previewPending = true;
+      m.totals = Object.fromEntries(Object.keys(m.totals).map(k => [k, null]));
+      m.lines = m.lines.map((line, index) => ({...line, qty: context.previewQuantities?.[index] ?? '', rate: '', total: ''}));
+    }
+    if (!previewAssets) previewAssets = Promise.all([loadLogo(), document.fonts ? Promise.all([document.fonts.load('400 13px "AQ Quote Montserrat"'), document.fonts.load('700 13px "AQ Quote Montserrat"'), document.fonts.load('400 13px "AQ Quote Thai"'), document.fonts.load('700 13px "AQ Quote Thai"')]) : Promise.resolve()]).catch(error => { previewAssets = null; throw error; });
+    const [logo] = await previewAssets;
+    const pages = layout(m);
+    return {pageCount: pages.length, draw(canvas, index, scale = 1.5) {
+      if (!Number.isInteger(index) || index < 0 || index >= pages.length) throw new Error('Invalid preview page.');
+      canvas.width = Math.round(PAGE.width * scale); canvas.height = Math.round(PAGE.height * scale);
+      const ctx = canvas.getContext('2d', {alpha: false}); if (!ctx) throw new Error('Canvas is unavailable.');
+      paintPage(ctx, pages[index], logo, scale);
+    }, pageText(index) { return pages[index]?.filter(c => c.type === 'text').map(c => c.text).join('\n') || ''; }};
+  }
   async function createPdf(quote, context = {}) {
     const m = model(quote, context);
     const [lib, logo] = await Promise.all([pdfLibrary(), loadLogo(), document.fonts ? Promise.all([document.fonts.load('400 13px "AQ Quote Montserrat"'), document.fonts.load('700 13px "AQ Quote Montserrat"'), document.fonts.load('400 13px "AQ Quote Thai"'), document.fonts.load('700 13px "AQ Quote Thai"')]) : Promise.resolve()]);
@@ -401,13 +430,7 @@
     const canvas = document.createElement('canvas'); canvas.width = PAGE.width * 2; canvas.height = PAGE.height * 2;
     const ctx = canvas.getContext('2d', { alpha: false }); if (!ctx) throw new Error('Canvas is unavailable. Use Print instead.');
     for (let i = 0; i < pages.length; i++) {
-      ctx.setTransform(2, 0, 0, 2, 0, 0); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, PAGE.width, PAGE.height);
-      for (const command of pages[i]) {
-        if (command.type === 'text') { ctx.font = (command.bold ? '700' : '400') + ' ' + command.size + 'px ' + FONT; ctx.fillStyle = command.color; ctx.textBaseline = 'top'; ctx.textAlign = command.align || 'left'; ctx.fillText(command.text, command.x, command.y); }
-        else if (command.type === 'logo') ctx.drawImage(logo, command.x, command.y, command.width, command.height);
-        else if (command.type === 'rect') { if (command.fill) { ctx.fillStyle = command.fill; ctx.fillRect(command.x, command.y, command.width, command.height); } if (command.stroke) { ctx.strokeStyle = command.stroke; ctx.lineWidth = .7; ctx.strokeRect(command.x, command.y, command.width, command.height); } }
-        else if (command.type === 'line') { ctx.strokeStyle = command.color; ctx.lineWidth = .7; ctx.beginPath(); ctx.moveTo(command.x, command.y); ctx.lineTo(command.x + command.width, command.y); ctx.stroke(); }
-      }
+      paintPage(ctx, pages[i], logo, 2);
       const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', .95)); if (!blob) throw new Error('Unable to render this PDF page.');
       const image = await pdf.embedJpg(await blob.arrayBuffer()); const page = pdf.addPage([595.28, 841.89]); page.drawImage(image, { x: 0, y: 0, width: 595.28, height: 841.89 });
       context.onProgress?.(i + 1, pages.length);
@@ -466,5 +489,5 @@
     dlg.setAttribute('aria-label', title.textContent); dlg.addEventListener('close', () => dlg.remove(), { once: true });
     render(); document.body.append(dlg); dlg.showModal(); return dlg;
   }
-  global.AQQuoteDocument = Object.freeze({ open, openBlank: context => open(null, { ...context, blank: true }), createPdf, downloadPdf, buildModel: model, buildDocument, layout });
+  global.AQQuoteDocument = Object.freeze({ open, openBlank: context => open(null, { ...context, blank: true }), createPdf, downloadPdf, buildModel: model, buildDocument, layout, preparePreview });
 })(window);
