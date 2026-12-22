@@ -20,8 +20,8 @@ function nav(){
  setText('workspace',T('WORKSPACE','พื้นที่ทำงาน'));setText('sideText',T('Private CRM · Authenticated server','CRM ภายใน · เชื่อม Server ผ่าน Login'));
  $('nav').replaceChildren(...primaryKeys.map(item).filter(Boolean).map(x=>button(x)),h('div','nav-section',T('Library & workspace','คลังข้อมูลและการตั้งค่า')),...secondaryKeys.map(item).filter(Boolean).map(x=>button(x,true)));
  setText('crumb',T(...item(current).slice(2)));$('th').classList.toggle('active',lang==='th');$('en').classList.toggle('active',lang==='en');document.documentElement.lang=lang;
- setText('foot',T('Columbia Pictures Aquaverse · Cloud V4.1.4 · Sales workspace','Columbia Pictures Aquaverse · Cloud V4.1.4 · พื้นที่งานฝ่ายขาย'));
- setText('backend',summary?T('CLOUD V4.1.4 · CONNECTED','CLOUD V4.1.4 · เชื่อมแล้ว'):T('Connecting…','กำลังเชื่อมระบบ…'));
+ setText('foot',T('Columbia Pictures Aquaverse · Cloud V4.1.5 · Sales workspace','Columbia Pictures Aquaverse · Cloud V4.1.5 · พื้นที่งานฝ่ายขาย'));
+ setText('backend',summary?T('CLOUD V4.1.5 · CONNECTED','CLOUD V4.1.5 · เชื่อมแล้ว'):T('Connecting…','กำลังเชื่อมระบบ…'));
 }
 async function api(path,b={}){try{return await AQAuth.call(path,AQV4Workspace.requestBody(path,b))}catch(e){if(session&&!AQAuth.isSignedIn())location.reload();throw e}}
 function head(en,th,descEn,descTh,eyEn='SALES WORKSPACE',eyTh='พื้นที่ทำงานฝ่ายขาย'){return h('div','heading',h('div','eyebrow',T(eyEn,eyTh)),h('h1','',T(en,th)),h('p','',T(descEn,descTh)))}
@@ -222,8 +222,30 @@ const viewKey='aq-crm-cloud-v1-view';
 function rememberView(){try{localStorage.setItem(viewKey,JSON.stringify({page:current,lang}));}catch{}}
 function restoreView(){try{const v=JSON.parse(localStorage.getItem(viewKey)||'null');if(v&&[...navItems,...AQTeamWorkspace.pages(),...AQV4Workspace.pages()].some(x=>x[0]===v.page))current=v.page;if(v&&['en','th'].includes(v.lang))lang=v.lang;}catch{}}
 function clearView(){try{localStorage.removeItem(viewKey);sessionStorage.removeItem(viewKey)}catch{}}
+const requestPanel=$('cloud-access-panel'),requestButton=$('cloud-access-request');
+function showAccess(data){
+  const messages={
+    eligible:'Your verified company account can request Sales access. / กดขอสิทธิ์ Sales ด้วยอีเมลบริษัทได้เลย',
+    pending:'Request sent. After a Manager approves it, use Check again or sign in from this link. / ส่งคำขอแล้ว เมื่อผู้จัดการอนุมัติให้กดตรวจอีกครั้ง หรือเข้าสู่ระบบจากลิงก์เดิม',
+    rejected:'A Manager declined this request. Please contact your Manager. / ผู้จัดการไม่อนุมัติคำขอนี้ กรุณาติดต่อผู้จัดการ',
+    suspended:'Your CRM access is suspended. Please contact your Manager. / สิทธิ์ถูกระงับ กรุณาติดต่อผู้จัดการ',
+    company_email_required:'Sign in with a verified Aquaverse company email. / กรุณาเข้าสู่ระบบด้วยอีเมลบริษัท Aquaverse ที่ยืนยันแล้ว',
+    email_changed:'Your company email changed. Please contact your Manager. / อีเมลของบัญชีเปลี่ยน กรุณาติดต่อผู้จัดการ'
+  };
+  $('cloud-access-email').textContent=typeof data.email==='string'?data.email:'';
+  $('cloud-access-status').textContent=messages[data.status]||'Check access again. / กรุณาตรวจสิทธิ์อีกครั้ง';
+  requestButton.hidden=data.status!=='eligible';
+  requestPanel.hidden=false;
+}
 async function finishLogin(restoring=false){
-  const authorized=await AQAuth.call('session');
+  requestPanel.hidden=true;
+  let authorized;
+  try{authorized=await AQAuth.call('session',{},true);}
+  catch(error){
+    if(!error.accessApprovalRequired)throw error;
+    showAccess(await AQAuth.salesAccess('status'));
+    return;
+  }
   const nextSummary=await AQAuth.call('overview');
   const nextState=await AQAuth.call('state');
   AQAuth.remember();session=authorized;if(restoring)restoreView();
@@ -233,11 +255,18 @@ async function finishLogin(restoring=false){
 }
 async function loginTask(task,restoreAttempt=false){
   if(loginBusy)return;loginBusy=true;submitButton.disabled=googleButton.disabled=true;$('cloud-login-error').textContent='';
-  try{await task()}catch(e){const retry=restoreAttempt&&e.retryable&&AQAuth.hasSavedSession();if(!retry)AQAuth.clear();session=null;summary=null;staff=[];crmDemo={leads:[],messages:[],quotes:[],bookings:[],notes:[]};$('cloud-shell').hidden=true;$('cloud-login').hidden=false;$('cloud-login-error').textContent=e.message+(retry?' Reload this page to retry the saved session.':'');loginForm.querySelector('input[type=password]').value=''}
+  try{await task()}catch(e){const retry=restoreAttempt&&e.retryable&&AQAuth.hasSavedSession();if(!retry){AQAuth.clear();requestPanel.hidden=true;}session=null;summary=null;staff=[];crmDemo={leads:[],messages:[],quotes:[],bookings:[],notes:[]};$('cloud-shell').hidden=true;$('cloud-login').hidden=false;$('cloud-login-error').textContent=e.message+(retry?' Reload this page to retry the saved session.':'');loginForm.querySelector('input[type=password]').value=''}
   finally{loginBusy=false;submitButton.disabled=googleButton.disabled=false;}
 }
 loginForm.addEventListener('submit',e=>{e.preventDefault();const fd=new FormData(loginForm);loginTask(async()=>{await AQAuth.signIn(String(fd.get('email')).trim(),String(fd.get('password')));await finishLogin()})});
 googleButton.addEventListener('click',()=>loginTask(()=>AQAuth.startGoogle()));
+requestButton.addEventListener('click',()=>loginTask(async()=>{
+  requestButton.disabled=true;
+  try{showAccess(await AQAuth.salesAccess('request'));}
+  finally{requestButton.disabled=false;}
+}));
+$('cloud-access-recheck').addEventListener('click',()=>loginTask(()=>finishLogin()));
+$('cloud-access-switch').addEventListener('click',()=>loginTask(async()=>{requestPanel.hidden=true;await AQAuth.signOut();await AQAuth.startGoogle();}));
 loginTask(async()=>{if(await AQAuth.googleCallback()){await finishLogin();return;}if(AQAuth.restore())await finishLogin(true)},true);
 // Hide previously loaded data immediately if another CRM tab signs out or changes account.
 function lockWorkspace(){AQV4Workspace.reset();AQTeamWorkspace.reset();for(const dialog of document.querySelectorAll('dialog')){if(dialog.open)dialog.close();dialog.remove();}session=null;summary=null;staff=[];crmDemo={leads:[],messages:[],quotes:[],bookings:[],notes:[]};$('cloud-shell').hidden=true;$('cloud-login').hidden=false;closeDrawer();$('view').replaceChildren();const modal=$('crm-modal');if(modal?.open)modal.close();}

@@ -70,11 +70,27 @@ const AQAuth = (() => {
       refreshing=pending.catch(e=>{if(gen===epoch&&!e.retryable)clear();throw e}).finally(()=>{if(gen===epoch)refreshing=null;});
     }return await refreshing;
   }
-  async function call(route,body={}){
+  async function call(route,body={},retainUnenrolledSession=false){
     const c=cfg(),gen=epoch,token=await currentToken();if(gen!==epoch||sessionChanged())throw Error('CRM session changed or ended. Sign in again.');const outbound=['line_inspect','line_send'].includes(route);const ai=route==='line_ai_draft';const endpoint=ai?c.apiUrl.replace(/\/aq-crm-cloud-v[13]$/,'/aq-crm-line-ai-v15'):outbound?c.apiUrl.replace(/\/aq-crm-cloud-v[13]$/,'/aq-crm-line-outbound-v14'):c.apiUrl;if((outbound||ai)&&endpoint===c.apiUrl)throw Error('LINE endpoint not configured');const r=await request(endpoint,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({route,body}),cache:'no-store',credentials:'omit',redirect:'error'},'n8n CRM API ('+route+')');
     if(gen!==epoch||sessionChanged()){if(gen===epoch)clear();throw Error('CRM session changed or ended. Sign in again.');}
     if(r.status===401){syncSaved();if(access===token)clear();throw Error('n8n CRM API — session rejected (HTTP 401). Sign in again.');}
-    const d=await r.json().catch(()=>null);if(r.status===403&&typeof d?.detail==='string'&&/^CRM access not granted(?:[. ]|$)/.test(d.detail)){clear();throw Error('CRM access was suspended or is not granted. Contact a manager.');}if(!r.ok)throw retryable('n8n CRM API ('+route+') — HTTP '+r.status+(typeof d?.detail==='string'?': '+d.detail.slice(0,250):'. Check the workflow.'),r.status);if(gen!==epoch||sessionChanged()){if(gen===epoch)clear();throw Error('CRM session changed or ended. Sign in again.');}if(!d||typeof d!=='object')throw Error('Invalid CRM response');return d;
+    const d=await r.json().catch(()=>null);if(r.status===403&&typeof d?.detail==='string'&&/^CRM access not granted(?:[. ]|$)/.test(d.detail)){
+      if(route==='session'&&retainUnenrolledSession){const denied=Error('CRM access approval is required.');denied.accessApprovalRequired=true;throw denied;}
+      clear();throw Error('CRM access was suspended or is not granted. Contact a manager.');
+    }if(!r.ok)throw retryable('n8n CRM API ('+route+') — HTTP '+r.status+(typeof d?.detail==='string'?': '+d.detail.slice(0,250):'. Check the workflow.'),r.status);if(gen!==epoch||sessionChanged()){if(gen===epoch)clear();throw Error('CRM session changed or ended. Sign in again.');}if(!d||typeof d!=='object')throw Error('Invalid CRM response');return d;
+  }
+  async function salesAccess(action,target=null){
+    if(!['status','request','list','approve','reject'].includes(action))throw Error('Unsupported access action.');
+    const c=cfg(), gen=epoch, token=await currentToken();
+    if(gen!==epoch||sessionChanged())throw Error('Sign in again.');
+    const response=await request(c.supabaseUrl.replace(/\/$/,'')+'/rest/v1/rpc/aq_crm_sales_access',{
+      method:'POST',headers:{'Content-Type':'application/json',apikey:c.publishableKey,Authorization:'Bearer '+token},
+      body:JSON.stringify({p_action:action,p_target:target}),cache:'no-store',credentials:'omit',redirect:'error'
+    },'Sales access');
+    if(gen!==epoch||sessionChanged())throw Error('Sign in again.');
+    const data=await response.json().catch(()=>null);
+    if(!response.ok||!data||typeof data!=='object')throw retryable('Sales access — '+(response.status===409&&data?.message?data.message:'please try again (HTTP '+response.status+').'),response.status);
+    return data;
   }
   async function fileAccess(id){
     if(typeof id!=='string'||!/^([0-9a-f]{8}-)([0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id))throw Error('Choose a valid preserved document.');
@@ -94,5 +110,5 @@ const AQAuth = (() => {
     return {id:d.id,filename:d.filename,bytes:d.bytes,download_url:url.href,expires_in:seconds};
   }
   async function signOut(){try{syncSaved()}catch{}const t=access;clear();if(t){try{await authRequest('logout?scope=local',{},t)}catch{}}}
-  return Object.freeze({signIn,startGoogle,googleCallback,call,fileAccess,signOut,clear,remember,restore,sessionChanged,sessionKey,hasSavedSession:()=>remembered,isSignedIn:()=>!!access});
+  return Object.freeze({signIn,startGoogle,googleCallback,call,salesAccess,fileAccess,signOut,clear,remember,restore,sessionChanged,sessionKey,hasSavedSession:()=>remembered,isSignedIn:()=>!!access});
 })();

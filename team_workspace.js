@@ -58,9 +58,37 @@
   const card=h('article','aq-team-card',h('div','between',h('div','',h('h3','',invitation.display_name||invitation.email),h('p','muted small aq-team-email',invitation.email)),pill(state,pending&&!expired?'held':'')),h('div','aq-team-member-meta',pill(roleName(invitation.role)),h('span','muted small',T('Expires: ','หมดอายุ: ')+date(invitation.expires_at))));
   if(pending){const revoke=btn(T('Revoke invitation','ยกเลิกคำเชิญ'),()=>change({op:'team_invite_revoke',id:invitation.id,expected_version:invitation.version},revoke,T('Revoke this invitation for ','ยกเลิกคำเชิญสำหรับ ')+invitation.email+'?'));card.append(h('div','chips rowgap',revoke));}return card;
  }
+ async function renderAccessRequests(panel,v,serial,me){
+  const alive=()=>serial===loadSerial&&current==='team'&&session?.username===me&&isManager()&&panel.isConnected;
+  const feedback=status(T('Loading requests…','กำลังโหลดคำขอ…'));
+  panel.append(feedback);
+  try{
+   const {requests}=await AQAuth.salesAccess('list');
+   if(!alive())return;
+   if(!Array.isArray(requests))throw Error('Invalid access response');
+   feedback.textContent=requests.length?T('Pending requests','คำขอรออนุมัติ'):T('No pending access requests.','ไม่มีคำขอค้าง');
+   for(const entry of requests){
+    const actions=h('div','chips rowgap');
+    const submit=async(action)=>{
+     const prompt=action==='approve'?T('Approve Sales access for ','อนุมัติสิทธิ์ Sales ให้ '):T('Decline access for ','ปฏิเสธคำขอของ ');
+     if(!alive()||!confirm(prompt+entry.email+'?'))return;
+     for(const b of actions.children)b.disabled=true;
+     try{
+      await AQAuth.salesAccess(action,entry.user_id);
+      if(alive())await renderPage(v,'team');
+     }catch(error){
+      if(alive()){feedback.textContent=error.message;for(const b of actions.children)b.disabled=false;}
+     }
+    };
+    actions.append(btn(T('Approve as Sales','อนุมัติเป็น Sales'),()=>submit('approve'),'btn primary'),
+      btn(T('Decline','ปฏิเสธ'),()=>submit('reject')));
+    panel.append(h('article','aq-team-card',h('h3','',entry.display_name),h('p','muted',entry.email),h('p','muted small',date(entry.requested_at)),actions));
+   }
+  }catch(error){if(alive())feedback.textContent=error.message;}
+ }
  function renderTeam(v,data){
   const members=data.members||[],invites=data.invites||[],pending=invites.filter(x=>x.status==='pending'&&(!x.expires_at||Date.parse(x.expires_at)>Date.now()));
-  const copyStatus=status(''),copy=btn(T('Copy sign-in link','คัดลอกลิงก์เข้าสู่ระบบ'),async()=>{const url='https://bunyatorn-debug.github.io/aquaverse-sales-crm/';try{await navigator.clipboard.writeText(url);copyStatus.textContent=T('Sign-in link copied. Share it with the invited teammate.','คัดลอกลิงก์แล้ว แชร์ให้สมาชิกที่ได้รับคำเชิญได้เลย');}catch{copyStatus.textContent=url;}});
+  const copyStatus=status(''),copy=btn(T('Copy sign-in link','คัดลอกลิงก์เข้าสู่ระบบ'),async()=>{const url='https://bunyatorn-debug.github.io/aquaverse-sales-crm/';try{await navigator.clipboard.writeText(url);copyStatus.textContent=T('Sign-in link copied. Share it with the Sales team.','คัดลอกลิงก์แล้ว แชร์ให้ทีม Sales ได้เลย');}catch{copyStatus.textContent=url;}});
   v.append(h('div','aq-team-toolbar',btn(T('+ Invite teammate','+ เชิญสมาชิก'),invite,'btn primary'),copy),copyStatus,h('div','aq-team-metrics',metric('Active members','สมาชิกที่ใช้งาน',n(members.filter(x=>x.active).length),'Personal sign-ins','เข้าสู่ระบบด้วยบัญชีของตนเอง'),metric('Managers','ผู้จัดการ',n(members.filter(x=>x.active&&x.role==='manager').length),'Team access and settings','ดูงานทั้งทีมและตั้งค่าระบบ'),metric('Pending invitations','คำเชิญรอเข้าร่วม',n(pending.length),'Waiting for verified sign-in','รอเข้าสู่ระบบด้วยอีเมลที่ยืนยันแล้ว')),
    section('Team members','สมาชิกทีม',h('div','aq-team-grid',...members.map(memberCard)),!members.length?h('p','muted',T('No members to display.','ยังไม่มีสมาชิกให้แสดง')):null),
    section('Invitations','คำเชิญ',h('p','muted small',T('Invitations authorize access. Share the CRM link directly; email invitations are not sent automatically.','คำเชิญใช้อนุญาตสิทธิ์ แชร์ลิงก์ CRM ให้สมาชิกโดยตรง ระบบยังไม่ส่งอีเมลเชิญอัตโนมัติ')),h('div','aq-team-grid',...invites.map(invitationCard)),!invites.length?h('p','muted',T('No invitations yet.','ยังไม่มีคำเชิญ')):null));
@@ -92,7 +120,10 @@
   if(page!=='profile'&&!isManager()){v.append(notice('This page is available to managers.','หน้านี้สำหรับผู้จัดการ'));return;}
   if(!capabilities){v.append(notice('Team Workspace V3 is waiting for the server upgrade. Existing sales features remain available.','Team Workspace V3 กำลังรออัปเกรดฝั่งเซิร์ฟเวอร์ ฟีเจอร์งานขายเดิมยังใช้งานได้'));return;}
   const loading=h('div','loading',T('Loading workspace settings…','กำลังโหลดข้อมูลการตั้งค่า…'));v.append(loading);
-  try{const data=await api('team_state');if(serial!==loadSerial||current!==page||session?.username!==me||!v.isConnected||(page!=='profile'&&!isManager()))return;snapshot=data;profile=data.profile||profile;loading.remove();if(page==='team'){renderTeam(v,data);global.AQPhase2Workspace?.renderTeamGroups(v);}else if(page==='profile')renderProfile(v,data);else renderEmailSettings(v,data);}
+  try{const data=await api('team_state');if(serial!==loadSerial||current!==page||session?.username!==me||!v.isConnected||(page!=='profile'&&!isManager()))return;snapshot=data;profile=data.profile||profile;loading.remove();if(page==='team'){const queue=section('Sales access requests','คำขอสิทธิ์เข้าใช้ Sales');
+    v.append(queue);
+    void renderAccessRequests(queue,v,serial,me);
+    renderTeam(v,data);global.AQPhase2Workspace?.renderTeamGroups(v);}else if(page==='profile')renderProfile(v,data);else renderEmailSettings(v,data);}
   catch(error){if(serial!==loadSerial||current!==page||session?.username!==me||!v.isConnected||(page!=='profile'&&!isManager()))return;loading.remove();v.append(notice(T('Could not load this page: ','โหลดหน้านี้ไม่ได้: ')+error.message,T('Could not load this page: ','โหลดหน้านี้ไม่ได้: ')+error.message,true),btn(T('Try again','ลองอีกครั้ง'),()=>renderPage(v,page)));}
  }
  global.AQTeamWorkspace=Object.freeze({apply,reset,supports,pages,render:renderPage,reason,profile:()=>profile,requiredFields});
