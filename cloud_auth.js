@@ -1,6 +1,6 @@
 'use strict';
 // Browser-scoped CRM auth session only. No customer records or passwords are persisted.
-// Business calls use n8n; private document delivery uses the pinned authenticated service.
+// With config.directRpc the CRM calls its own database function (like salesAccess below); LINE sending and the e-mail queue stay on n8n.
 const AQAuth = (() => {
   let access='', refresh='', expires=0, refreshing=null, epoch=0, remembered=false, sessionId='';
   function cfg(){
@@ -88,14 +88,18 @@ const AQAuth = (() => {
       refreshing=pending.catch(e=>{if(gen===epoch&&!e.retryable)clear();throw e}).finally(()=>{if(gen===epoch)refreshing=null;});
     }return await refreshing;
   }
+  // The database function checks the signed-in person and their role itself; this only chooses the way there.
+  const dbRoutes=new Set(['session','team_state','profile','email_settings','overview','directory','company','contact','review','draft','state','action','line_inbox','line_thread','line_link','line_unlink','line_review']);
+  const dbText={400:'Invalid request',403:'Access denied',404:'Record unavailable',409:'Record conflict',429:'Too many requests. Try again later.',503:'CRM not ready'};
+  const viaDatabase=(c,route,body)=>c.directRpc===true&&dbRoutes.has(route)&&!(route==='action'&&body?.op==='email_queue');
   async function call(route,body={},retainUnenrolledSession=false){
-    const c=cfg(),gen=epoch,token=await currentToken();if(gen!==epoch||sessionChanged())throw Error('CRM session changed or ended. Sign in again.');const outbound=['line_inspect','line_send'].includes(route);const ai=route==='line_ai_draft';const endpoint=ai?c.apiUrl.replace(/\/aq-crm-cloud-v[13]$/,'/aq-crm-line-ai-v15'):outbound?c.apiUrl.replace(/\/aq-crm-cloud-v[13]$/,'/aq-crm-line-outbound-v14'):c.apiUrl;if((outbound||ai)&&endpoint===c.apiUrl)throw Error('LINE endpoint not configured');const r=await request(endpoint,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({route,body}),cache:'no-store',credentials:'omit',redirect:'error'},'n8n CRM API ('+route+')');
+    const c=cfg(),gen=epoch,token=await currentToken();if(gen!==epoch||sessionChanged())throw Error('CRM session changed or ended. Sign in again.');const outbound=['line_inspect','line_send'].includes(route);const ai=route==='line_ai_draft';const endpoint=ai?c.apiUrl.replace(/\/aq-crm-cloud-v[13]$/,'/aq-crm-line-ai-v15'):outbound?c.apiUrl.replace(/\/aq-crm-cloud-v[13]$/,'/aq-crm-line-outbound-v14'):c.apiUrl;if((outbound||ai)&&endpoint===c.apiUrl)throw Error('LINE endpoint not configured');const db=viaDatabase(c,route,body),service=db?'CRM database':'n8n CRM API';const r=await request(db?c.supabaseUrl.replace(/\/$/,'')+'/rest/v1/rpc/aq_crm_gateway':endpoint,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token,...(db?{apikey:c.publishableKey}:{})},body:JSON.stringify(db?{p_route:route,p_body:body}:{route,body}),cache:'no-store',credentials:'omit',redirect:'error'},service+' ('+route+')');
     if(gen!==epoch||sessionChanged()){if(gen===epoch)clear();throw Error('CRM session changed or ended. Sign in again.');}
-    if(r.status===401){syncSaved();if(access===token)clear();throw Error('n8n CRM API — session rejected (HTTP 401). Sign in again.');}
-    const d=await r.json().catch(()=>null);if(r.status===403&&typeof d?.detail==='string'&&/^CRM access not granted(?:[. ]|$)/.test(d.detail)){
+    if(r.status===401){syncSaved();if(access===token)clear();throw Error(service+' — session rejected (HTTP 401). Sign in again.');}
+    let d=await r.json().catch(()=>null);if(db&&!r.ok)d={detail:/^PT[45]\d\d$/.test(d?.code)&&typeof d.message==='string'?d.message:dbText[r.status]||'Request failed'};if(r.status===403&&typeof d?.detail==='string'&&/^CRM access not granted(?:[. ]|$)/.test(d.detail)){
       if(route==='session'&&retainUnenrolledSession){const denied=Error('CRM access approval is required.');denied.accessApprovalRequired=true;throw denied;}
       clear();throw Error('CRM access was suspended or is not granted. Contact a manager.');
-    }if(!r.ok)throw retryable('n8n CRM API ('+route+') — HTTP '+r.status+(typeof d?.detail==='string'?': '+d.detail.slice(0,250):'. Check the workflow.'),r.status);if(gen!==epoch||sessionChanged()){if(gen===epoch)clear();throw Error('CRM session changed or ended. Sign in again.');}if(!d||typeof d!=='object')throw Error('Invalid CRM response');return d;
+    }if(!r.ok)throw retryable(service+' ('+route+') — HTTP '+r.status+(typeof d?.detail==='string'?': '+d.detail.slice(0,250):'. Check the workflow.'),r.status);if(gen!==epoch||sessionChanged()){if(gen===epoch)clear();throw Error('CRM session changed or ended. Sign in again.');}if(!d||typeof d!=='object')throw Error('Invalid CRM response');return d;
   }
   async function salesAccess(action,target=null){
     if(!['status','request','list','approve','reject'].includes(action))throw Error('Unsupported access action.');
