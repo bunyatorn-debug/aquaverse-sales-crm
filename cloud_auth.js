@@ -131,6 +131,20 @@ const AQAuth = (() => {
     const seconds=Number(d.expires_in);if(!Number.isFinite(seconds)||seconds<=0||seconds>120)throw Error('Invalid private document expiry.');
     return {id:d.id,filename:d.filename,bytes:d.bytes,download_url:url.href,expires_in:seconds};
   }
+  // Lead queue: its own database function, same session and same rules as salesAccess above.
+  async function leads(action,body={}){
+    const c=cfg(),gen=epoch,token=await currentToken();
+    if(gen!==epoch||sessionChanged())throw Error('Sign in again.');
+    const response=await request(c.supabaseUrl.replace(/\/$/,'')+'/rest/v1/rpc/aq_crm_leads_v1',{
+      method:'POST',headers:{'Content-Type':'application/json',apikey:c.publishableKey,Authorization:'Bearer '+token},
+      body:JSON.stringify({p_action:action,p_body:body}),cache:'no-store',credentials:'omit',redirect:'error'
+    },'Leads');
+    if(gen!==epoch||sessionChanged())throw Error('Sign in again.');
+    const data=await response.json().catch(()=>null);
+    if(response.status===404&&data?.code==='PGRST202'){const e=Error('The lead queue is not installed yet.');e.notInstalled=true;throw e;}
+    if(!response.ok||!data||typeof data!=='object')throw retryable('Leads — '+([400,403,404,409,413,429].includes(response.status)&&typeof data?.message==='string'?data.message.slice(0,200):'please try again (HTTP '+response.status+').'),response.status);
+    return data;
+  }
   async function signOut(){try{syncSaved()}catch{}const t=access;clear();if(t){try{await authRequest('logout?scope=local',{},t)}catch{}}}
-  return Object.freeze({signIn,startGoogle,googleCallback,call,salesAccess,fileAccess,signOut,clear,remember,restore,sessionChanged,sessionKey,hasSavedSession:()=>remembered,isSignedIn:()=>!!access});
+  return Object.freeze({signIn,startGoogle,googleCallback,call,salesAccess,leads,fileAccess,signOut,clear,remember,restore,sessionChanged,sessionKey,hasSavedSession:()=>remembered,isSignedIn:()=>!!access});
 })();

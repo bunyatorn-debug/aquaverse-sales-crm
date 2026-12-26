@@ -12,11 +12,11 @@ const maps={WEBSITE_URL:['Website','เว็บไซต์'],LINKEDIN_COMPANY_
 function label(x){const a=maps[x];return a?T(...a):String(x??T('Unknown','ไม่ทราบ')).replaceAll('_',' ')}
 const navItems=[['overview','▦','Overview','ภาพรวม'],['directory','♙','Contacts & companies','บริษัทและผู้ติดต่อ'],['conversations','◉','Conversations','การสนทนา'],['quotes','▤','Quotations','ใบเสนอราคา'],['bookings','▦','Booking calendar','ปฏิทินการจอง'],['review','☷','Review queue','คิวตรวจสอบ'],['about','ⓘ','Data & safeguards','ข้อมูลและความปลอดภัย']];
 function nav(){
- const extra=[...AQTeamWorkspace.pages(),...AQV4Workspace.pages()],all=[...navItems,...extra];
+ const extra=[...AQTeamWorkspace.pages(),...AQV4Workspace.pages()],all=[...navItems,...AQLeadInbox.pages(),...extra];
  if(!all.some(x=>x[0]===current))current='overview';
- const primaryKeys=['overview','directory','deals','conversations','quotes','bookings','tasks'];
+ const primaryKeys=['overview','leads','directory','deals','conversations','quotes','bookings','tasks'];
  const secondaryKeys=['products','templates','data-management','review','profile','team','email-settings','help','about'];
- const item=k=>all.find(x=>x[0]===k),button=([k,i,en,th],secondary=false)=>btn(i+'  '+T(en,th),()=>go(k),'nav-button '+(secondary?'secondary-nav ':'')+(current===k?'active':''));
+ const item=k=>all.find(x=>x[0]===k),button=([k,i,en,th],secondary=false)=>btn(i+'  '+T(en,th)+AQLeadInbox.badge(k),()=>go(k),'nav-button '+(secondary?'secondary-nav ':'')+(current===k?'active':''));
  setText('workspace',T('WORKSPACE','พื้นที่ทำงาน'));setText('sideText',T('Private CRM · Authenticated server','CRM ภายใน · เชื่อม Server ผ่าน Login'));
  $('nav').replaceChildren(...primaryKeys.map(item).filter(Boolean).map(x=>button(x)),h('div','nav-section',T('Library & workspace','คลังข้อมูลและการตั้งค่า')),...secondaryKeys.map(item).filter(Boolean).map(x=>button(x,true)));
  setText('crumb',T(...item(current).slice(2)));$('th').classList.toggle('active',lang==='th');$('en').classList.toggle('active',lang==='en');document.documentElement.lang=lang;
@@ -39,7 +39,7 @@ function pager(d,cb){const prev=btn(T('Previous','ก่อนหน้า'),()=
 function err(target,e){target.replaceChildren(notice('Unable to load data: '+e.message,'โหลดข้อมูลไม่สำเร็จ: '+e.message,true))}
 function aqV4ScopeChanged(){filters.page=1;if(AQV4Workspace.filters().categories.length)filters.channel_set='';render();}
 function go(k){AQV4Workspace.invalidate();current=k;rememberView();directoryReq++;nav();closeDrawer();render();window.scrollTo(0,0);if(['overview','conversations','quotes','bookings'].includes(k))refreshState(true)}
-function render(){const v=$('view');v.replaceChildren();if(!summary){v.append(h('div','loading',T('Loading CRM…','กำลังโหลดข้อมูลจริง…')));return}if(AQV4Workspace.supports(current))AQV4Workspace.render(v,current);else if(AQTeamWorkspace.supports(current))AQTeamWorkspace.render(v,current);else if(current==='overview')crmOverview(v);else if(current==='directory')directory(v,current);else if(current==='review')review(v);else if(current==='about')about(v);else crmPage(v,current);AQV4Workspace.decorate(v,current)}
+function render(){const v=$('view');v.replaceChildren();if(!summary){v.append(h('div','loading',T('Loading CRM…','กำลังโหลดข้อมูลจริง…')));return}if(AQLeadInbox.supports(current)){AQLeadInbox.render();return}if(AQV4Workspace.supports(current))AQV4Workspace.render(v,current);else if(AQTeamWorkspace.supports(current))AQTeamWorkspace.render(v,current);else if(current==='overview')crmOverview(v);else if(current==='directory')directory(v,current);else if(current==='review')review(v);else if(current==='about')about(v);else crmPage(v,current);AQV4Workspace.decorate(v,current)}
 function overview(v){const m=summary.metrics;v.append(head('Sales outreach overview','ภาพรวมงาน Sales Outreach','Real CRM records and evidence-linked business research, ready for internal review.','ข้อมูล CRM จริงและผลค้นคว้าธุรกิจพร้อมหลักฐาน สำหรับตรวจสอบภายใน'),notice('Candidate does not mean verified identity or consent. The cloud API reads the imported CRM directory on Supabase.','Candidate คือเบาะแสรอตรวจ ไม่ใช่การยืนยันตัวตนหรือสิทธิ์ส่งข้อความ Backend อ่านข้อมูลนำเข้าจาก Supabase'),h('div','metrics',metric('Companies','บริษัท',n(m.companies),'Validated company records','ข้อมูลบริษัทที่ตรวจโครงสร้างแล้ว'),metric('CRM contacts','ผู้ติดต่อ CRM',n(m.contacts),'Historical company associations','ความสัมพันธ์บริษัทตาม CRM'),metric('Companies with candidates','บริษัทมีเบาะแสรอตรวจ',n(m.companies_with_pending),'Retained after review routing','ผ่านการคัดกรองเข้าคิวตรวจ'),metric('Pending channel slots','ช่องทางรอตรวจ',n(m.pending_slots),'No approved send identities','ยังไม่มีสิทธิ์ส่งข้อความ')));
 const channel=section('Company channel evidence','ช่องทางธุรกิจระดับบริษัท',h('p','muted small',T('Retained candidates, not verified contact identities','เบาะแสที่เก็บไว้ตรวจ ไม่ใช่ตัวตนผู้ติดต่อที่ยืนยันแล้ว')));for(const k of ['WEBSITE_URL','LINKEDIN_COMPANY_URL','LINE_BUSINESS_OA']){const count=m.pending_by_kind[k];const fill=h('div','fill');fill.style.width=(count/m.companies*100)+'%';channel.append(h('div','bar-row',h('div','between',label(k),h('strong','',n(count))),h('div','track',fill)))}
 const people=section('Contact record quality','คุณภาพข้อมูลรายชื่อ',h('div','detail-grid',cell('Names available','มีชื่อจาก CRM',n(summary.name_counts.CRM_NAME)),cell('No name','ไม่มีชื่อ',n(summary.name_counts.MISSING_NAME)),cell('Name review','พักตรวจชื่อ',n(summary.name_counts.NAME_REVIEW)),cell('Job titles','ตำแหน่งงาน',label('NOT_EXPORTED'))),notice('Company channels are shared context, not personal LinkedIn profiles or LINE IDs.','ช่องทางบริษัทใช้เป็นข้อมูลร่วม ไม่ใช่ LinkedIn Profile หรือ LINE ID ของแต่ละคน'));
@@ -253,7 +253,7 @@ async function finishLogin(restoring=false){
   AQAuth.remember();session=authorized;if(restoring)restoreView();
   session=authorized;summary=nextSummary;applyState(nextState);await AQV4Workspace.start();rememberView();
   $('top-user').textContent=session.display_name+' · '+session.role;
-  loginForm.reset();$('cloud-login').hidden=true;$('cloud-shell').hidden=false;nav();render();
+  loginForm.reset();$('cloud-login').hidden=true;$('cloud-shell').hidden=false;nav();render();AQLeadInbox.start();
 }
 async function loginTask(task,restoreAttempt=false){
   if(loginBusy)return;loginBusy=true;submitButton.disabled=googleButton.disabled=true;$('cloud-login-error').textContent='';

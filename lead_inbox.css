@@ -1,0 +1,4 @@
+.lead-choices{border:0;margin:0;padding:0;min-width:0}.lead-choices legend{padding:0 0 8px;font-weight:700}
+.lead-choice{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;margin:0 0 8px;border:1px solid var(--line);border-radius:8px;cursor:pointer;overflow-wrap:anywhere}
+.lead-choice:has(input:checked){border-color:var(--blue);background:#f0f7fc}.lead-choice input{width:18px;height:18px;margin:2px 0 0;flex:none}.lead-block{display:block;margin-top:3px}
+.lead-facts{margin:0}.lead-facts dt{margin:10px 0 2px}.lead-facts dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
