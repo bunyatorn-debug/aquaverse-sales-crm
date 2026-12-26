@@ -509,17 +509,19 @@
     if (!enabled('history')) return;
     owned(body);
     const sectionNode = section('Preserved customer history', 'ประวัติลูกค้าที่เก็บไว้', h('p', 'muted small', T('Historical records keep their source identity and values. They do not create new payments, bookings or messages. The customer-search text does not restrict this customer’s history.', 'ประวัติคงรหัสและค่าต้นฉบับไว้ โดยไม่สร้างการชำระเงิน การจอง หรือข้อความใหม่ คำค้นที่ใช้หาลูกค้าไม่จำกัดประวัติของลูกค้ารายนี้')));
-    const result = h('div', ''), toolbar = h('div', 'p2-filter-grid'); let type = '', page = 1, request = 0;
+    const result = h('div', ''), toolbar = h('div', 'p2-filter-grid'); let type = '', q = '', page = 1, request = 0, timer = 0;
+    const find = h('input', ''); find.type = 'search'; find.maxLength = 120; find.placeholder = T('Voucher no., name or HubSpot number', 'เลข Voucher ชื่อ หรือรหัส HubSpot');
+    find.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => { q = find.value.trim(); page = 1; load(); }, 350); });
     const options = [['', T('All historical record types', 'ประวัติทุกชนิด')], ...['deals', 'quotes', 'line_items', 'emails', 'conversations', 'tasks', 'notes', 'calls', 'meetings'].map(key => [key, titleFor(key)])];
-    toolbar.append(field('History type', 'ชนิดประวัติ', select(options, type, val => { type = val; page = 1; load(); })), btn(T('Refresh history', 'รีเฟรชประวัติ'), load));
+    toolbar.append(field('Find in this history', 'ค้นในประวัตินี้', find), field('History type', 'ชนิดประวัติ', select(options, type, val => { type = val; page = 1; load(); })), btn(T('Refresh history', 'รีเฟรชประวัติ'), load));
     sectionNode.append(toolbar, result); body.append(sectionNode);
     if (enabled('recommendations')) attachRecommendations(body, companyKey);
     async function load() {
       const sequence = ++request; result.replaceChildren(loading());
       try {
-        const data = await call('history_list', {company_key: companyKey, contact_id: contactId || undefined, object_type: type || undefined, filters: cleanFilters({q: ''}), page, page_size: 25});
+        const data = await call('history_list', {company_key: companyKey, contact_id: contactId || undefined, object_type: type || undefined, filters: cleanFilters({q}), page, page_size: 25});
         if (!current(result) || sequence !== request) return;
-        result.replaceChildren(filtersNote(data), data.items?.length ? table([['Record', 'รายการ'], ['Date', 'วันที่'], ['Amount / status', 'มูลค่า / สถานะ'], ['Coverage', 'ความครอบคลุม'], ['Actions', 'จัดการ']], data.items.map(row => [h('div', '', h('strong', '', row.title || titleFor(row.object_type)), h('div', 'muted small', titleFor(row.object_type) + ' · ' + row.source_id), badges(row)), when(row.event_at), h('div', '', row.amount === null || row.amount === undefined ? '—' : Number(row.amount).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' ' + (row.currency || ''), h('div', 'muted small', row.stage_label || row.stage_id || row.status || '')), coverageLabel(row.coverage), btn(T('Read history', 'อ่านประวัติ'), () => openHistory(row))])) : empty('No preserved records match this customer and filter yet. This does not establish that no source history exists.', 'ยังไม่มีประวัติที่เก็บไว้ตรงกับลูกค้าและตัวกรองนี้ ไม่ได้ยืนยันว่าต้นฉบับไม่มีประวัติ'), paging(data, p => { page = p; load(); }));
+        result.replaceChildren(filtersNote(data), data.items?.length ? table([['Record', 'รายการ'], ['Date', 'วันที่'], ['Amount / status', 'มูลค่า / สถานะ'], ['Coverage', 'ความครอบคลุม'], ['Actions', 'จัดการ']], data.items.map(row => [h('div', '', h('strong', '', row.title || titleFor(row.object_type)), h('div', 'muted small', [titleFor(row.object_type), row.source_id, row.source_owner].filter(Boolean).join(' · ')), badges(row)), when(row.event_at), h('div', '', row.amount === null || row.amount === undefined ? '—' : Number(row.amount).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' ' + (row.currency || ''), h('div', 'muted small', row.stage_label || row.record_status || row.stage_id || row.status || '')), coverageLabel(row.coverage), btn(T('Read history', 'อ่านประวัติ'), () => openHistory(row))])) : empty('No preserved records match this customer and filter yet. This does not establish that no source history exists.', 'ยังไม่มีประวัติที่เก็บไว้ตรงกับลูกค้าและตัวกรองนี้ ไม่ได้ยืนยันว่าต้นฉบับไม่มีประวัติ'), paging(data, p => { page = p; load(); }));
       } catch (err) { if (current(result) && sequence === request) error(result, err, load); }
     }
     load();
@@ -549,6 +551,7 @@
   function documentCard(file) {
     const verified = file.status === 'VERIFIED' || file.status === 'verified';
     const body = h('article', 'p2-file-card', h('div', 'between', h('strong', '', file.filename || file.name || T('Original file', 'ไฟล์ต้นฉบับ')), pill(verified ? T('Bytes preserved and verified', 'เก็บไฟล์และตรวจแล้ว') : T('Preservation not verified', 'ยังไม่ยืนยันการเก็บไฟล์'), verified ? 'present' : 'held')), h('p', 'muted small', [file.content_type, file.bytes === undefined ? null : count(file.bytes) + ' bytes', file.source_version || file.version].filter(Boolean).join(' · ')), file.sha256 ? h('p', 'muted small p2-status', 'SHA-256: ' + file.sha256) : null);
+    if (file.delivery === 'company_drive') { body.append(h('p', 'muted small', T('The original is kept in the company’s private Google Drive archive. Ask the CRM administrator for a copy.', 'ต้นฉบับเก็บใน Google Drive ส่วนตัวของบริษัท ขอสำเนาได้จากผู้ดูแลระบบ CRM'))); return body; }
     const status = h('p', 'p2-status'); status.setAttribute('role', 'status');
     const access = btn(T('Open preserved file', 'เปิดไฟล์ที่เก็บไว้'), async () => {
       access.disabled = true; status.textContent = T('Checking document access…', 'กำลังตรวจสิทธิ์ไฟล์…');
@@ -736,7 +739,7 @@
       row.classList.add('p2-catalog-line');
       const hint = h('p', 'muted small p2-catalog-hint', T('Approved catalog pricing · recalculated when quantity changes', 'ราคาจากคลังที่อนุมัติ · คำนวณใหม่เมื่อเปลี่ยนจำนวน'));
       row.append(hint);
-    }
+    } else row.append(AQShared.lineHint());
     row.classList.add('p2-priced-line');
   }
   function readQuoteLine(row) {

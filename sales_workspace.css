@@ -28,3 +28,4 @@
 .aq-qf-form .quote-line{align-items:start}.aq-qf-form .quote-line .remove-line{align-self:start;margin-top:23px}
 .aq-qf-form [hidden]{display:none!important}
 @media(max-width:580px){.aq-qf-form .aq-qf-groups{grid-template-columns:1fr}.aq-qf-form .aq-qf-summary{padding:12px}.aq-qf-form .aq-qf-legend{gap:6px}.aq-qf-form .aq-qf-items{max-height:120px}}
+.aq-check{display:flex;gap:10px;align-items:flex-start;padding:10px 0;font-size:15px;cursor:pointer}.aq-check input{width:20px;height:20px;flex:none;margin:1px 0 0}.aq-price-list{margin:12px 0}.aq-price-check{color:#8a5300}
