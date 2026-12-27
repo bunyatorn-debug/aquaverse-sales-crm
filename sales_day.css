@@ -1,4 +1,4 @@
-/* Sales day 1.0.0 */
+/* Sales day 1.1.0 */
 .sd-fold{margin-bottom:14px;border:1px solid var(--line);border-radius:12px;background:#fff}
 .sd-fold>summary,.sd-more>summary{cursor:pointer;padding:9px 14px;font-weight:600;display:flex;gap:10px;align-items:center;list-style:none}
 .sd-fold>summary::before,.sd-more>summary::before{content:'▸';color:var(--muted)}
@@ -47,10 +47,22 @@
 .sd-order h3{margin:14px 0 2px}
 .sd-order .crm-form-grid{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:10px}
 .sd-order textarea{min-height:58px}
+.sd-terms{display:block;margin:-4px 28px 14px;text-align:left}
 .sd-order .crm-form{gap:0}
 .sd-foot{position:sticky;bottom:-1px;background:#fff;padding:8px 0 4px;z-index:2}
 .sd-foot .modal-actions{margin-top:10px}
-.sd-total{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:12px 14px;border-radius:10px;background:#f4f7fa}
+.sd-total{padding:12px 14px;border-radius:10px;background:#f4f7fa}
+.sd-grand{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.sd-money{display:grid;gap:3px;margin-bottom:6px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+.sd-money-row{display:flex;justify-content:space-between;gap:12px;font-size:14px}
+.sd-money-row.off{color:#8a4b00;font-weight:600}
+.sd-money-row.after{font-weight:600}
+.sd-copied{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:8px 0;padding:10px 14px;border:1px solid #dba63a;border-radius:10px;background:#fff8e8}
+.sd-copied[hidden]{display:none}
+.sd-line-off{grid-column:1/-1;display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap}
+.sd-line-off>.field{flex:0 0 190px}
+.sd-line-money{padding-bottom:10px}
+.sd-totals{margin-top:24px}
 .sd-total strong{font-size:22px}
 .sd-twin{border:1px solid #dba63a;background:#fff8e8;border-radius:10px;padding:10px 14px;margin-bottom:8px}
 .sd-twin[hidden]{display:none}
