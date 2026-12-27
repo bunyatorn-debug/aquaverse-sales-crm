@@ -20,7 +20,7 @@ let salesFunnelPeriod='all',salesConversationTab='email';
   const dir=crmSelect('direction',[['Outbound',T('We contacted the customer','เราติดต่อไป')],['Inbound',T('Customer contacted / replied','ลูกค้าติดต่อ / ตอบกลับ')],['Internal',T('Internal note','บันทึกภายใน')]],seed.direction||'Outbound');
   const out=crmSelect('outcome',Object.entries(outcomes).map(([k,v])=>[k,tx(v)]),seed.outcome||'contacted');
   dir.addEventListener('change',()=>{if(dir.value==='Internal')out.value='note';});
-  const follow=crmInput('followup',lead.followup||'','date'),next=crmInput('next',lead.next||'');next.maxLength=500;
+  const follow=crmInput('followup',AQSalesDay.futureOnly(lead.followup),'date'),next=crmInput('next',AQSalesDay.futureOnly(lead.followup)?lead.next||'':'');next.maxLength=500;
   crmForm(T('Record sales activity','บันทึกกิจกรรมฝ่ายขาย'),[
    pick,h('div','crm-form-grid',field('Channel','ช่องทาง',crmSelect('channel',['Email','Phone','LINE','WhatsApp','LinkedIn','Meeting','Other'].map(x=>[x,x]),channel)),field('Direction','ประเภท',dir),field('Completed at · Bangkok time','ดำเนินการเมื่อ · เวลากรุงเทพฯ',date),field('Salesperson who handled this','ผู้ดำเนินการ',selectOwner),field('Result','ผลการติดต่อ',out)),
    crmField('Conversation / call notes','สรุปการคุย / โทรศัพท์','text',seed.text||'','textarea',true),
