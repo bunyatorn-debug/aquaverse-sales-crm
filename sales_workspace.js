@@ -101,7 +101,7 @@ let salesFunnelPeriod='all',salesConversationTab='email';
   if(AQShared.viewer(lead.id)){alert(T('Only the primary salesperson or a manager can e-mail this customer from the CRM.','การส่งอีเมลจาก CRM ถึงลูกค้ารายนี้ทำได้เฉพาะผู้ดูแลหลักหรือ Manager'));return;}
   const d=h('dialog','crm-modal email-composer'),form=h('form','crm-form');d.setAttribute('aria-label',T('Compose email','เขียนอีเมล'));form.addEventListener('submit',e=>e.preventDefault());
   const pick=crmPickLead(lead.id,!!id),to=crmInput('to',lead.email||'','email',true),subject=crmInput('subject','','text',true),body=crmInput('text',profile.signature?'\n\n'+profile.signature:'','textarea',true);subject.maxLength=180;body.maxLength=10000;body.rows=10;
-  const status=h('p','aq-team-status');status.setAttribute('role','status');let busy=false,attemptKey='',attemptId='';
+  const status=h('p','aq-team-status');status.setAttribute('role','status');let busy=false,attemptKey='',attemptId='',cloud=null;
   const mailboxes=salesEmail.mailboxes||[],options=mailboxes.map(m=>[m.id,(m.display_name||m.email||m.address||m.id)+(m.provider?' · '+m.provider.toUpperCase():'')]);
   const preferred=mailboxes.find(m=>m.ready===true)||mailboxes.find(m=>m.provider==='brevo')||mailboxes[0];
   const mailbox=crmSelect('mailbox_id',[[ '',T('Choose a connected sender','เลือกบัญชีผู้ส่ง')],...options],preferred?.id||'');
@@ -118,10 +118,11 @@ let salesFunnelPeriod='all',salesConversationTab='email';
   const close=btn(T('Close','ปิด'),()=>{if(!busy)closeDialog(d)});
   const send=btn(T('Review & send','ตรวจสอบและส่ง'),async()=>{
    if(busy)return;try{const p=draft(),m=selected();if(!form.reportValidity())return;if(!canSend())throw Error(T('This sender is not ready. You can use your company mailbox and log the email below.','บัญชีผู้ส่งยังไม่พร้อม ใช้กล่องอีเมลบริษัทแล้วบันทึกการส่งด้านล่างได้'));
-    const confirmation=[T('Send this email?','ยืนยันส่งอีเมลนี้หรือไม่?'),T('From: ','จาก: ')+(m.email||m.address||m.display_name),T('Reply-To: ','ตอบกลับถึง: ')+(m.reply_to||m.email||profile.email||''),T('To: ','ถึง: ')+p.to,T('Subject: ','หัวข้อ: ')+p.subject,T('No PDF or other file is attached.','ไม่มี PDF หรือไฟล์แนบในอีเมลนี้')].join('\n\n');if(!confirm(confirmation))return;
+    const attached=cloud?.wanted()?crmDemo.quotes.find(q=>q.id===quoteSelect.value):null;if(cloud?.wanted()&&!attached)throw Error(T('Choose an issued quotation','เลือกใบเสนอราคาที่ออกแล้ว'));
+    const confirmation=[T('Send this email?','ยืนยันส่งอีเมลนี้หรือไม่?'),T('From: ','จาก: ')+(m.email||m.address||m.display_name),T('Reply-To: ','ตอบกลับถึง: ')+(m.reply_to||m.email||profile.email||''),T('To: ','ถึง: ')+p.to,T('Subject: ','หัวข้อ: ')+p.subject,attached?T('Attached PDF: ','แนบ PDF: ')+(attached.number||attached.external_ref||''):T('No PDF or other file is attached.','ไม่มี PDF หรือไฟล์แนบในอีเมลนี้')].join('\n\n');if(!confirm(confirmation))return;
     const trackingAllowed=provider(m)!=='brevo';const payload={op:'email_queue',lead:pick.querySelector('select').value,mailbox_id:mailbox.value,...p,confirmed:true,track_open:trackingAllowed&&track.checked,link_url:trackingAllowed?trackedUrl.value.trim():'',link_label:trackingAllowed?trackedLabel.value.trim():''};
     const key=JSON.stringify(payload);if(key!==attemptKey){attemptKey=key;attemptId=requestId();}busy=true;form.querySelectorAll('button,input,select,textarea').forEach(e=>{e.disabled=true});status.className='aq-team-status';status.textContent=T('Queuing email…','กำลังนำอีเมลเข้าคิว…');
-    await commitAction({...payload,request_id:attemptId});closeDialog(d);render();if(crmCaseId)crmOpenCase(crmCaseId);
+    if(attached)await cloud.send(attached,payload,t=>{status.textContent=t});else await commitAction({...payload,request_id:attemptId});closeDialog(d);render();if(crmCaseId)crmOpenCase(crmCaseId);
    }catch(e){showError(e);}finally{busy=false;if(d.isConnected){form.querySelectorAll('button,input,select,textarea').forEach(e=>{e.disabled=false});updateSender();}}
   },'btn primary');
   const tracking=h('details','email-tracking-options',h('summary','',T('Tracking options','ตัวเลือกติดตาม')),h('label','checkbox-line',track,T('Record open signals (image requests)','บันทึกสัญญาณเปิดเมล (การโหลดรูป)')),h('div','crm-form-grid',field('One tracked link · HTTPS','ลิงก์ที่ต้องการติดตาม · HTTPS',trackedUrl),field('Link label','ข้อความบนลิงก์',trackedLabel)),h('p','muted small',T('Open and click signals can be affected by image blocking, privacy proxies and security scans.','การบล็อกรูป ระบบความเป็นส่วนตัวและการสแกนลิงก์อาจทำให้สัญญาณคลาดเคลื่อน')));
@@ -136,6 +137,7 @@ let salesFunnelPeriod='all',salesConversationTab='email';
   const manual=h('details','email-manual-options',h('summary','',T('Send from my own mailbox / attach a quotation','ส่งจากกล่องเมลของฉัน / แนบใบเสนอราคา')),h('p','muted small',T('Open a draft, attach your PDF, send from your mail app, then record the completed email.','เปิดร่าง แนบ PDF แล้วส่งจากโปรแกรมอีเมล จากนั้นบันทึกการส่งที่เสร็จแล้ว')),h('div','chips rowgap',gmail,eml),quoteBox,h('div','rowgap',log));manual.open=!canSend();
   form.append(h('div','between modal-title',h('h2','',T('Compose email','เขียนอีเมล')),close),pick,field('Sending account','บัญชีผู้ส่ง',mailbox),senderSummary,field('To','ผู้รับ',to),field('Subject','หัวข้อ',subject),field('Message','ข้อความ',body),tracking,status,h('div','modal-actions',send),manual);global.AQTeamWorkspace?.requiredFields(form);AQV4Workspace.enhanceComposer({form,dialog:d,pick,to,subject,body,mailbox,seed});d.append(form);
   updateSender();updateQuotes();d.addEventListener('cancel',e=>{if(busy)e.preventDefault()});d.addEventListener('close',()=>d.remove(),{once:true});document.body.append(d);d.showModal();
+  if(global.AQCloudMail?.on())void AQCloudMail.composer({form,before:tracking,box:quoteBox,help:quoteBox.querySelector('p'),choice:quoteBox}).then(x=>{cloud=x}).catch(()=>{});
  }
  function emailPanel(id,scopedEmail=null){
   const mail=scopedEmail||salesEmail,mailboxes=mail.mailboxes||[];

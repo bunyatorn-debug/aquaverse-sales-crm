@@ -1,11 +1,11 @@
 'use strict';
 // Browser-scoped CRM auth session only. No customer records or passwords are persisted.
-// With config.directRpc the CRM calls its own database function (like salesAccess below); LINE sending and the e-mail queue stay on n8n.
+// With config.directRpc the CRM calls its own database function (like salesAccess below); LINE sending, the quotation PDF and the Gmail connection use the CRM's own Edge Functions.
 const AQAuth = (() => {
   let access='', refresh='', expires=0, refreshing=null, epoch=0, remembered=false, sessionId='';
   function cfg(){
     const c=window.AQ_CONFIG||{};
-    for(const v of [c.supabaseUrl,c.apiUrl]){const u=new URL(v);if(u.protocol!=='https:'||u.username||u.password||u.search||u.hash||/YOUR-|REPLACE/i.test(v))throw Error('Configure the approved HTTPS project and n8n endpoints in config.js.');}
+    for(const v of [c.supabaseUrl,c.apiUrl]){const u=new URL(v);if(u.protocol!=='https:'||u.username||u.password||u.search||u.hash||/YOUR-|REPLACE/i.test(v))throw Error('Configure the approved HTTPS project in config.js.');}
     if(!String(c.publishableKey||'').startsWith('sb_publishable_')||/REPLACE/i.test(c.publishableKey))throw Error('Configure a Supabase publishable key. Secret and legacy service-role keys are not accepted.');
     return c;
   }
@@ -91,15 +91,28 @@ const AQAuth = (() => {
   // The database function checks the signed-in person and their role itself; this only chooses the way there.
   const dbRoutes=new Set(['session','team_state','profile','email_settings','overview','directory','company','contact','review','draft','state','action','line_inbox','line_thread','line_link','line_unlink','line_review']);
   const dbText={400:'Invalid request',403:'Access denied',404:'Record unavailable',409:'Record conflict',429:'Too many requests. Try again later.',503:'CRM not ready'};
-  const viaDatabase=(c,route,body)=>c.directRpc===true&&dbRoutes.has(route)&&!(route==='action'&&body?.op==='email_queue');
-  async function call(route,body={},retainUnenrolledSession=false){
-    const c=cfg(),gen=epoch,token=await currentToken();if(gen!==epoch||sessionChanged())throw Error('CRM session changed or ended. Sign in again.');const outbound=['line_inspect','line_send'].includes(route);const ai=route==='line_ai_draft';const endpoint=ai?c.apiUrl.replace(/\/aq-crm-cloud-v[13]$/,'/aq-crm-line-ai-v15'):outbound?c.apiUrl.replace(/\/aq-crm-cloud-v[13]$/,'/aq-crm-line-outbound-v14'):c.apiUrl;if((outbound||ai)&&endpoint===c.apiUrl)throw Error('LINE endpoint not configured');const db=viaDatabase(c,route,body),service=db?'CRM database':'n8n CRM API';const r=await request(db?c.supabaseUrl.replace(/\/$/,'')+'/rest/v1/rpc/aq_crm_gateway':endpoint,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token,...(db?{apikey:c.publishableKey}:{})},body:JSON.stringify(db?{p_route:route,p_body:body}:{route,body}),cache:'no-store',credentials:'omit',redirect:'error'},service+' ('+route+')');
+  const viaDatabase=(c,route,body)=>c.directRpc===true&&dbRoutes.has(route)&&!(route==='action'&&body?.op==='email_queue'&&!c.mailService);
+  const service=(c,name)=>c.supabaseUrl.replace(/\/$/,'')+'/functions/v1/'+name;
+  // Cloud e-mail: one database function for the signed-in person, and two addresses of the mail service (PDF upload, Gmail connection).
+  async function mailRequest(where,opts,text){
+    const c=cfg(),gen=epoch,token=await currentToken();if(gen!==epoch||sessionChanged())throw Error('CRM session changed or ended. Sign in again.');if(!c.mailService)throw Error('Mail service is not configured.');
+    const url=where==='rpc'?c.supabaseUrl.replace(/\/$/,'')+'/rest/v1/rpc/aq_crm_mail_v1':service(c,c.mailService)+where;
+    const r=await request(url,{method:'POST',...opts,headers:{...opts.headers,Authorization:'Bearer '+token,...(where==='rpc'?{apikey:c.publishableKey}:{})},cache:'no-store',credentials:'omit',redirect:'error'},'Mail service');
     if(gen!==epoch||sessionChanged()){if(gen===epoch)clear();throw Error('CRM session changed or ended. Sign in again.');}
-    if(r.status===401){syncSaved();if(access===token)clear();throw Error(service+' — session rejected (HTTP 401). Sign in again.');}
+    if(r.status===401){syncSaved();if(access===token)clear();throw Error('Mail service — session rejected (HTTP 401). Sign in again.');}
+    const d=await r.json().catch(()=>null);if(!r.ok||!d||typeof d!=='object'){const why=where==='rpc'?(/^PT[45]\d\d$/.test(d?.code)?d.message:''):d?.detail;throw retryable(typeof why==='string'&&why?why.slice(0,250):text+' (HTTP '+r.status+')',r.status);}return d;
+  }
+  const mail=(action,body={})=>mailRequest('rpc',{headers:{'Content-Type':'application/json'},body:JSON.stringify({p_action:action,p_body:body})},'The mail service did not answer. Refresh before repeating.');
+  const mailStart=()=>mailRequest('/gmail/start',{},'Gmail connection could not be started.');
+  const mailAttach=({lead,quote,filename,bytes})=>mailRequest('/attach',{headers:{'Content-Type':'application/pdf','x-aq-lead':lead,'x-aq-quote':quote,'x-aq-filename':encodeURIComponent(filename)},body:bytes},'The PDF could not be uploaded. Try again.');
+  async function call(route,body={},retainUnenrolledSession=false){
+    const c=cfg(),gen=epoch,token=await currentToken();if(gen!==epoch||sessionChanged())throw Error('CRM session changed or ended. Sign in again.');const outbound=['line_inspect','line_send'].includes(route);const ai=route==='line_ai_draft';const endpoint=ai?c.apiUrl.replace(/\/aq-crm-cloud-v[13]$/,'/aq-crm-line-ai-v15'):outbound?(c.lineService?service(c,c.lineService)+'/outbound':c.apiUrl.replace(/\/aq-crm-cloud-v[13]$/,'/aq-crm-line-outbound-v14')):c.apiUrl;if((outbound||ai)&&endpoint===c.apiUrl)throw Error('LINE endpoint not configured');const db=viaDatabase(c,route,body),stage=db?'CRM database':outbound&&c.lineService?'LINE service':'CRM API';const r=await request(db?c.supabaseUrl.replace(/\/$/,'')+'/rest/v1/rpc/aq_crm_gateway':endpoint,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token,...(db?{apikey:c.publishableKey}:{})},body:JSON.stringify(db?{p_route:route,p_body:body}:{route,body}),cache:'no-store',credentials:'omit',redirect:'error'},stage+' ('+route+')');
+    if(gen!==epoch||sessionChanged()){if(gen===epoch)clear();throw Error('CRM session changed or ended. Sign in again.');}
+    if(r.status===401){syncSaved();if(access===token)clear();throw Error(stage+' — session rejected (HTTP 401). Sign in again.');}
     let d=await r.json().catch(()=>null);if(db&&!r.ok)d={detail:/^PT[45]\d\d$/.test(d?.code)&&typeof d.message==='string'?d.message:dbText[r.status]||'Request failed'};if(r.status===403&&typeof d?.detail==='string'&&/^CRM access not granted(?:[. ]|$)/.test(d.detail)){
       if(route==='session'&&retainUnenrolledSession){const denied=Error('CRM access approval is required.');denied.accessApprovalRequired=true;throw denied;}
       clear();throw Error('CRM access was suspended or is not granted. Contact a manager.');
-    }if(!r.ok)throw retryable(service+' ('+route+') — HTTP '+r.status+(typeof d?.detail==='string'?': '+d.detail.slice(0,250):'. Check the workflow.'),r.status);if(gen!==epoch||sessionChanged()){if(gen===epoch)clear();throw Error('CRM session changed or ended. Sign in again.');}if(!d||typeof d!=='object')throw Error('Invalid CRM response');return d;
+    }if(!r.ok)throw retryable(stage+' ('+route+') — HTTP '+r.status+(typeof d?.detail==='string'?': '+d.detail.slice(0,250):'. Check the workflow.'),r.status);if(gen!==epoch||sessionChanged()){if(gen===epoch)clear();throw Error('CRM session changed or ended. Sign in again.');}if(!d||typeof d!=='object')throw Error('Invalid CRM response');return d;
   }
   async function salesAccess(action,target=null){
     if(!['status','request','list','approve','reject'].includes(action))throw Error('Unsupported access action.');
@@ -146,5 +159,5 @@ const AQAuth = (() => {
     return data;
   }
   async function signOut(){try{syncSaved()}catch{}const t=access;clear();if(t){try{await authRequest('logout?scope=local',{},t)}catch{}}}
-  return Object.freeze({signIn,startGoogle,googleCallback,call,salesAccess,leads,fileAccess,signOut,clear,remember,restore,sessionChanged,sessionKey,hasSavedSession:()=>remembered,isSignedIn:()=>!!access});
+  return Object.freeze({signIn,startGoogle,googleCallback,call,salesAccess,leads,fileAccess,mail,mailStart,mailAttach,signOut,clear,remember,restore,sessionChanged,sessionKey,hasSavedSession:()=>remembered,isSignedIn:()=>!!access});
 })();
