@@ -1,0 +1,6 @@
+.own-mail-next{border:1px solid #9fd3c7;border-left:5px solid #1c8c7d;background:#f1faf7;border-radius:10px;padding:14px 16px;margin:14px 0}
+.own-mail-next strong{font-size:16px}.own-mail-next p{margin:6px 0 10px}.own-mail-next .chips .btn{min-height:42px}
+.own-mail-preview{margin:4px 0 12px}.own-mail-preview summary{cursor:pointer;min-height:32px;color:#176b63;font-weight:600}
+.own-mail-view{border:1px solid #d9e3e8;border-radius:8px;background:#fff;color:#222;padding:14px 18px;max-height:360px;overflow:auto;line-height:1.55;font-size:14px;overflow-wrap:anywhere}
+.own-mail-view ul{margin:0;padding-left:26px}.own-mail-actions[hidden]{display:none}.own-mail-crm .modal-actions{margin-top:10px}
+.own-mail-keys{display:flex;align-items:center;gap:10px;margin:12px 0;font-size:20px;color:#176b63}.own-mail-keys kbd{font:600 20px/1 inherit;background:#fff;border:1px solid #9fb8c2;border-bottom-width:4px;border-radius:8px;padding:10px 16px;color:#143b4a}
