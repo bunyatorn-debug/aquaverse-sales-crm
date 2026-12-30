@@ -27,9 +27,9 @@ const AQAuth = (() => {
   }
   function retryable(message,status){const e=Error(message);e.retryable=status===undefined||status===408||status===429||status>=500;return e;}
   const requestTimeoutMs=20000;
-  async function request(url,opts,stage){
+  async function request(url,opts,stage,ms=requestTimeoutMs){
     const controller=new AbortController();let timer,timedOut=false;
-    const deadline=new Promise((_,reject)=>{timer=setTimeout(()=>{timedOut=true;controller.abort();reject(retryable(stage+' — request timed out. Refresh the status before repeating a change.'));},requestTimeoutMs);});
+    const deadline=new Promise((_,reject)=>{timer=setTimeout(()=>{timedOut=true;controller.abort();reject(retryable(stage+' — request timed out. Refresh the status before repeating a change.'));},ms);});
     try{
       // All callers consume JSON; include response-body reads in the same deadline.
       const complete=async()=>{const r=await fetch(url,{...opts,signal:controller.signal});const body=await r.text();return {ok:r.ok,status:r.status,json:async()=>JSON.parse(body)};};
@@ -94,17 +94,18 @@ const AQAuth = (() => {
   const viaDatabase=(c,route,body)=>c.directRpc===true&&dbRoutes.has(route)&&!(route==='action'&&body?.op==='email_queue'&&!c.mailService);
   const service=(c,name)=>c.supabaseUrl.replace(/\/$/,'')+'/functions/v1/'+name;
   // Cloud e-mail: one database function for the signed-in person, and two addresses of the mail service (PDF upload, Gmail connection).
-  async function mailRequest(where,opts,text){
+  async function mailRequest(where,opts,text,limit,ask='',results=null){
     const c=cfg(),gen=epoch,token=await currentToken();if(gen!==epoch||sessionChanged())throw Error('CRM session changed or ended. Sign in again.');if(!c.mailService)throw Error('Mail service is not configured.');
-    const url=where==='rpc'?c.supabaseUrl.replace(/\/$/,'')+'/rest/v1/rpc/aq_crm_mail_v1':service(c,c.mailService)+where;
-    const r=await request(url,{method:'POST',...opts,headers:{...opts.headers,Authorization:'Bearer '+token,...(where==='rpc'?{apikey:c.publishableKey}:{})},cache:'no-store',credentials:'omit',redirect:'error'},'Mail service');
+    const url=where==='rpc'?c.supabaseUrl.replace(/\/$/,'')+'/rest/v1/rpc/aq_crm_mail_v1':service(c,c.mailService)+where+(ask&&'?ask='+ask);
+    const r=await request(url,{method:'POST',...opts,headers:{...opts.headers,Authorization:'Bearer '+token,...(where==='rpc'?{apikey:c.publishableKey}:{})},cache:'no-store',credentials:'omit',redirect:'error'},'Mail service',limit);
     if(gen!==epoch||sessionChanged()){if(gen===epoch)clear();throw Error('CRM session changed or ended. Sign in again.');}
     if(r.status===401){syncSaved();if(access===token)clear();throw Error('Mail service — session rejected (HTTP 401). Sign in again.');}
-    const d=await r.json().catch(()=>null);if(!r.ok||!d||typeof d!=='object'){const why=where==='rpc'?(/^PT[45]\d\d$/.test(d?.code)?d.message:''):d?.detail;throw retryable(typeof why==='string'&&why?why.slice(0,250):text+' (HTTP '+r.status+')',r.status);}return d;
+    const d=await r.json().catch(()=>null),ours=!ask||d?.answer_to===ask;if(!r.ok||!d||typeof d!=='object'||!ours||results&&!results.includes(d.result)){const why=where==='rpc'?(/^PT[45]\d\d$/.test(d?.code)?d.message:''):d?.detail;const own=!r.ok&&ours&&typeof why==='string'&&!!why;throw retryable(own?why.slice(0,250):text+' (HTTP '+r.status+')',own?r.status:undefined);}return d;
   }
   const mail=(action,body={})=>mailRequest('rpc',{headers:{'Content-Type':'application/json'},body:JSON.stringify({p_action:action,p_body:body})},'The mail service did not answer. Refresh before repeating.');
   const mailStart=()=>mailRequest('/gmail/start',{},'Gmail connection could not be started.');
-  const mailDraft=draft=>mailRequest('/gmail/draft',{headers:{'Content-Type':'application/json'},body:JSON.stringify(draft)},'The draft could not be made in Gmail.');
+  const gmail=(where,mail,text,results)=>mailRequest('/gmail/'+where,{headers:{'Content-Type':'application/json'},body:JSON.stringify(mail)},text,120000,results?crypto.randomUUID():'',results);
+  const mailDraft=mail=>gmail('draft',mail,'The draft could not be made in Gmail.'),mailSend=mail=>gmail('send',mail,'The mail service did not answer.',['sent','failed','uncertain','working','waiting']),mailCheck=id=>gmail('check',{request_id:id},'The result could not be checked.',['sent','failed','uncertain','working','closed']),mailCancel=id=>gmail('cancel',{request_id:id,looked:true},'The email could not be cancelled.',['sent','failed','uncertain']);
   const mailAttach=({lead,quote,filename,bytes})=>mailRequest('/attach',{headers:{'Content-Type':'application/pdf','x-aq-lead':lead,'x-aq-quote':quote,'x-aq-filename':encodeURIComponent(filename)},body:bytes},'The PDF could not be uploaded. Try again.');
   async function call(route,body={},retainUnenrolledSession=false){
     const c=cfg(),gen=epoch,token=await currentToken();if(gen!==epoch||sessionChanged())throw Error('CRM session changed or ended. Sign in again.');const outbound=['line_inspect','line_send'].includes(route);const ai=route==='line_ai_draft';const endpoint=ai?c.apiUrl.replace(/\/aq-crm-cloud-v[13]$/,'/aq-crm-line-ai-v15'):outbound?(c.lineService?service(c,c.lineService)+'/outbound':c.apiUrl.replace(/\/aq-crm-cloud-v[13]$/,'/aq-crm-line-outbound-v14')):c.apiUrl;if((outbound||ai)&&endpoint===c.apiUrl)throw Error('LINE endpoint not configured');const db=viaDatabase(c,route,body),stage=db?'CRM database':outbound&&c.lineService?'LINE service':'CRM API';const r=await request(db?c.supabaseUrl.replace(/\/$/,'')+'/rest/v1/rpc/aq_crm_gateway':endpoint,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token,...(db?{apikey:c.publishableKey}:{})},body:JSON.stringify(db?{p_route:route,p_body:body}:{route,body}),cache:'no-store',credentials:'omit',redirect:'error'},stage+' ('+route+')');
@@ -160,5 +161,5 @@ const AQAuth = (() => {
     return data;
   }
   async function signOut(){try{syncSaved()}catch{}const t=access;clear();if(t){try{await authRequest('logout?scope=local',{},t)}catch{}}}
-  return Object.freeze({signIn,startGoogle,googleCallback,call,salesAccess,leads,fileAccess,mail,mailStart,mailDraft,mailAttach,signOut,clear,remember,restore,sessionChanged,sessionKey,hasSavedSession:()=>remembered,isSignedIn:()=>!!access});
+  return Object.freeze({signIn,startGoogle,googleCallback,call,salesAccess,leads,fileAccess,mail,mailStart,mailDraft,mailSend,mailCheck,mailCancel,mailAttach,signOut,clear,remember,restore,sessionChanged,sessionKey,hasSavedSession:()=>remembered,isSignedIn:()=>!!access});
 })();
