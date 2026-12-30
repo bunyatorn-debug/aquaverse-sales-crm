@@ -286,7 +286,7 @@ let salesFunnelPeriod='all',salesConversationTab='email';
    edit?btn(T('Complete quotation details','กรอกข้อมูลใบเสนอราคา'),()=>{close();crmQuote(q.lead,q)},assignment?'btn':'btn primary'):null,
    btn(T('Close','ปิด'),close));
   const rows=r.checks.map(c=>h('div','aq-issue-row',h('div','',h('strong','',c.label),h('div','muted small',c.value||T('Missing','ยังไม่ระบุ'))),pill(c.ok?T('Complete','ครบ'):T('Check','ต้องแก้'),c.ok?'present':'held')));
-  d.append(h('div','between modal-title',h('h2','',T('Prepare quotation','เตรียมออกใบเสนอราคา'))),notice('Complete the saved fields below, then return to Quotations and issue. No quotation is issued or emailed here.','กรอกข้อมูลและบันทึกให้ครบ จากนั้นกลับมาที่ใบเสนอราคาแล้วกดออกเอกสาร หน้านี้ยังไม่ออกใบเสนอราคาหรือส่งอีเมล',true),h('div','aq-issue-checklist',...rows),!r.eligible?notice('This record is no longer an eligible draft. Refresh the CRM.','รายการนี้ไม่อยู่ในสถานะร่างที่ออกได้ กรุณารีเฟรช CRM',true):null,actions);
+  d.append(h('div','between modal-title',h('h2','',T('Prepare quotation','เตรียมออกใบเสนอราคา'))),notice('Complete the saved fields below, then return to Quotations and issue. No quotation is issued or emailed here.','กรอกข้อมูลและบันทึกให้ครบ จากนั้นกลับมาที่ใบเสนอราคาแล้วกดออกเอกสาร หน้านี้ยังไม่ออกใบเสนอราคาหรือส่งอีเมล',true),h('div','aq-issue-checklist',...rows),...[!r.eligible?notice('This record is no longer an eligible draft. Refresh the CRM.','รายการนี้ไม่อยู่ในสถานะร่างที่ออกได้ กรุณารีเฟรช CRM',true):null].filter(Boolean),actions);
   d.addEventListener('close',()=>d.remove(),{once:true});document.body.append(d);d.showModal();
  }
  let issuingQuote=false;
@@ -302,7 +302,7 @@ let salesFunnelPeriod='all',salesConversationTab='email';
   if(!await AQShared.reviewIssue(current,[['Recipient','ผู้รับ',String(current.recipient??'')],['Salesperson','ผู้ดูแล',AQShared.quoteOwner(current)],['Total','ยอดรวม',crmMoney(r.total)]],warnings)){issuingQuote=false;return}
   try{
    await commitAction({op:'quote_issue',id:current.id,lead:current.lead,version:current.version,confirmed:true});
-   render();if(crmCaseId)crmOpenCase(crmCaseId);const updated=crmDemo.quotes.find(x=>x.id===current.id);if(updated?.issued_at)crmQuotePreview(updated);
+   render();if(crmCaseId)crmOpenCase(crmCaseId);const updated=crmDemo.quotes.find(x=>x.id===current.id);if(updated?.issued_at){crmQuotePreview(updated);AQSalesTools.issued(updated.id);}
   }catch(e){
    const msg=String(e?.message||'');
    alert(/HTTP 400/.test(msg)?T('The server rejected issuance. Review the saved salesperson, sender, terms and validity, then refresh.','ระบบยังไม่อนุญาตให้ออกใบเสนอราคา ตรวจข้อมูลเซลล์ ผู้จัดทำ อีเมล เงื่อนไข และวันที่ แล้วรีเฟรช')+'\n\n'+msg:T('Issuance was not confirmed. Refresh the CRM and check the record before retrying.','ยังยืนยันผลการออกใบเสนอราคาไม่ได้ กรุณารีเฟรชและตรวจสถานะก่อนลองใหม่')+'\n\n'+msg);

@@ -49,6 +49,7 @@
 .sd-order textarea{min-height:58px}
 .sd-terms{display:block;margin:-4px 28px 14px;text-align:left}
 .sd-order .crm-form{gap:0}
+.sd-order{scroll-padding:90px 0 165px} /* a field reached with Tab does not end up behind the fixed total */
 .sd-foot{position:sticky;bottom:-1px;background:#fff;padding:8px 0 4px;z-index:2}
 .sd-foot .modal-actions{margin-top:10px}
 .sd-total{padding:12px 14px;border-radius:10px;background:#f4f7fa}

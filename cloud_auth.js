@@ -160,6 +160,32 @@ const AQAuth = (() => {
     if(!response.ok||!data||typeof data!=='object')throw retryable('Leads — '+([400,403,404,409,413,429].includes(response.status)&&typeof data?.message==='string'?data.message.slice(0,200):'please try again (HTTP '+response.status+').'),response.status);
     return data;
   }
+  // Sales tools (prices per customer, corrections, deposit, files of a deal): one database function. Not installed: the page hides these parts.
+  async function tools(action,body={}){
+    const c=cfg(),gen=epoch,token=await currentToken();if(gen!==epoch||sessionChanged())throw Error('CRM session changed or ended. Sign in again.');
+    const r=await request(c.supabaseUrl.replace(/\/$/,'')+'/rest/v1/rpc/aq_crm_sales_tools_v1',{method:'POST',headers:{'Content-Type':'application/json',apikey:c.publishableKey,Authorization:'Bearer '+token},body:JSON.stringify({p_action:action,p_body:body}),cache:'no-store',credentials:'omit',redirect:'error'},'Sales tools');
+    if(gen!==epoch||sessionChanged()){if(gen===epoch)clear();throw Error('CRM session changed or ended. Sign in again.');}
+    if(r.status===401){syncSaved();if(access===token)clear();throw Error('Sales tools — session rejected (HTTP 401). Sign in again.');}
+    const d=await r.json().catch(()=>null);
+    if(r.status===404&&d?.code==='PGRST202'){const e=Error('The sales tools are not installed yet.');e.notInstalled=true;throw e;}
+    if(!r.ok||!d||typeof d!=='object'){const e=retryable(/^PT[45]\d\d$/.test(d?.code)&&typeof d.message==='string'?d.message.slice(0,250):'Sales tools — please try again (HTTP '+r.status+').',r.status);e.status=r.status;throw e;}
+    return d;
+  }
+  // Files of a deal: the file service checks the rights in the database, stores privately and answers with a one-minute address.
+  async function dealFile(where,opts,ms){
+    const c=cfg(),origin='https://bmwcmfsraixtmjnjzhtz.supabase.co';if(c.supabaseUrl.replace(/\/$/,'')!==origin)throw Error('File service is not configured for the approved CRM project.');
+    const gen=epoch,token=await currentToken();if(gen!==epoch||sessionChanged())throw Error('CRM session changed or ended. Sign in again.');
+    const r=await request(origin+'/functions/v1/aq-crm-deal-files'+where,{method:'POST',...opts,headers:{...opts.headers,apikey:c.publishableKey,Authorization:'Bearer '+token},cache:'no-store',credentials:'omit',redirect:'error'},'File service',ms);
+    if(gen!==epoch||sessionChanged()){if(gen===epoch)clear();throw Error('CRM session changed or ended. Sign in again.');}
+    if(r.status===401){syncSaved();if(access===token)clear();throw Error('File service — session rejected (HTTP 401). Sign in again.');}
+    const d=await r.json().catch(()=>null);if(!r.ok||!d||typeof d!=='object')throw retryable(typeof d?.detail==='string'?d.detail.slice(0,250):'File service — please try again (HTTP '+r.status+').',r.status);return d;
+  }
+  const dealFileAdd=({deal,kind,filename,request:key,bytes})=>dealFile('/upload',{headers:{'Content-Type':'application/octet-stream','x-aq-deal':deal,'x-aq-kind':kind,'x-aq-filename':encodeURIComponent(filename),'x-aq-request':key},body:bytes},90000);
+  async function dealFileOpen(id){
+    const d=await dealFile('/open',{headers:{'Content-Type':'application/json'},body:JSON.stringify({id})});let url;try{url=new URL(d.download_url);}catch{throw Error('File service — invalid answer.');}
+    if(d.id!==id||url.origin!=='https://bmwcmfsraixtmjnjzhtz.supabase.co'||url.username||url.password||!url.pathname.startsWith('/storage/v1/object/sign/aq-crm-documents/deals/')||!(Number(d.expires_in)>0&&Number(d.expires_in)<=120))throw Error('File service — the address is outside the approved storage.');
+    return{id:d.id,filename:d.filename,bytes:d.bytes,download_url:url.href};
+  }
   async function signOut(){try{syncSaved()}catch{}const t=access;clear();if(t){try{await authRequest('logout?scope=local',{},t)}catch{}}}
-  return Object.freeze({signIn,startGoogle,googleCallback,call,salesAccess,leads,fileAccess,mail,mailStart,mailDraft,mailSend,mailCheck,mailCancel,mailAttach,signOut,clear,remember,restore,sessionChanged,sessionKey,hasSavedSession:()=>remembered,isSignedIn:()=>!!access});
+  return Object.freeze({signIn,startGoogle,googleCallback,call,salesAccess,leads,tools,dealFileAdd,dealFileOpen,fileAccess,mail,mailStart,mailDraft,mailSend,mailCheck,mailCancel,mailAttach,signOut,clear,remember,restore,sessionChanged,sessionKey,hasSavedSession:()=>remembered,isSignedIn:()=>!!access});
 })();
