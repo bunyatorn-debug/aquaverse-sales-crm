@@ -1,0 +1,120 @@
+/* Guided lessons, practice bar, lesson list and picture guide. The teaching window is dark with an orange mark, so that nobody takes it for a part of the CRM. */
+.aqt{position:fixed;inset:0;z-index:2147483000;pointer-events:none;font-family:inherit}
+.aqt *{box-sizing:border-box}
+.aqt-shade{position:fixed;background:rgba(12,28,42,.52);pointer-events:auto}
+.aqt-cover{position:fixed;pointer-events:auto;background:transparent}
+.aqt-frame{position:fixed;border:3px solid #f59e0b;border-radius:10px;box-shadow:0 0 0 3px rgba(245,158,11,.3);transition:left .18s,top .18s,width .18s,height .18s}
+.aqt-frame.act{animation:aqt-beat 1.5s ease-in-out infinite}
+@keyframes aqt-beat{50%{box-shadow:0 0 0 9px rgba(245,158,11,.22)}}
+.aqt-hand{position:fixed;left:0;top:0;width:34px;height:40px;transition:transform .75s cubic-bezier(.3,.1,.2,1),opacity .2s;filter:drop-shadow(0 2px 4px rgba(0,0,0,.45));opacity:0}
+.aqt-hand.on{opacity:1}
+.aqt-hand svg{display:block;width:34px;height:40px;transform-origin:4px 3px}
+.aqt-hand.tap svg{animation:aqt-tap 1.5s ease-in-out infinite}
+.aqt-hand.hit svg{animation:aqt-hit .32s ease-out}
+@keyframes aqt-tap{0%,55%,100%{transform:none}70%{transform:translate(3px,3px) scale(.9)}82%{transform:none}}
+@keyframes aqt-hit{45%{transform:scale(.8)}}
+.aqt-ring{position:absolute;left:4px;top:3px;width:10px;height:10px;margin:-5px;border-radius:50%;border:3px solid #f59e0b;opacity:0}
+.aqt-hand.hit .aqt-ring{animation:aqt-ring .5s ease-out}
+@keyframes aqt-ring{0%{opacity:1;transform:scale(.6)}100%{opacity:0;transform:scale(5.5)}}
+.aqt-card{position:fixed;width:min(372px,calc(100vw - 24px));max-height:calc(100vh - 24px);overflow:auto;background:#10263a;color:#fff;border-radius:14px;padding:14px 16px 13px;box-shadow:0 14px 44px rgba(0,0,0,.42);pointer-events:auto;font-size:15.5px;line-height:1.55;border-top:5px solid #f59e0b}
+.aqt-card:focus{outline:none}
+.aqt-card h2{font-size:18px;line-height:1.35;margin:5px 0 4px;color:#fff}
+.aqt-card p{margin:0 0 9px;color:#e8eef4}
+.aqt-top{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13px;color:#ffd48a}
+.aqt-card button{font:inherit;border-radius:9px;border:1px solid transparent;cursor:pointer;min-height:36px;padding:6px 13px}
+.aqt-x{background:transparent;color:#fff;font-size:21px!important;line-height:1;padding:2px 9px!important;min-height:32px!important}
+.aqt-x:hover,.aqt-quiet:hover{background:rgba(255,255,255,.13)}
+.aqt-foot{display:flex;flex-wrap:wrap;gap:7px;align-items:center;margin-top:3px}
+.aqt-foot .grow{flex:1}
+.aqt-main{background:#f59e0b;color:#1c1303;font-weight:700}
+.aqt-main:hover{background:#ffb733}
+.aqt-main:disabled{background:#4b5b69;color:#b9c4cd;cursor:default}
+.aqt-show{background:#fff;color:#10263a;font-weight:600}
+.aqt-show:hover{background:#ffeccb}
+.aqt-quiet{background:transparent;color:#d5e0e9;padding:6px 9px!important}
+.aqt-card button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.aqt-dots{display:flex;gap:4px;margin:7px 0 2px}
+.aqt-dots i{height:5px;flex:1;border-radius:3px;background:rgba(255,255,255,.22)}
+.aqt-dots i.on{background:#f59e0b}
+.aqt-note{font-size:14px;color:#ffd48a!important}
+.aqt-line{height:4px;border-radius:2px;background:#f59e0b;transform-origin:left;margin:2px 0 8px;animation:aqt-line linear forwards}
+@keyframes aqt-line{from{transform:scaleX(1)}to{transform:scaleX(0)}}
+.aqt-paused .aqt-line{animation-play-state:paused}
+.aqt-end{text-align:center}
+.aqt-end .aqt-big{font-size:38px;line-height:1.1}
+.aqt-end .aqt-foot{justify-content:center;margin-top:9px}
+.aqt-hello{position:fixed;right:18px;bottom:18px;z-index:9000;pointer-events:auto}
+#v4-help-button{background:#fff4df;border-color:#f59e0b;color:#7a4a00;font-weight:700}
+.aqt-win{background:#fff4df;border-color:#f59e0b;color:#7a4a00;font-weight:700;margin-left:auto}
+.modal-title .aqt-win+.btn{margin-left:8px}
+.aqt-bar{position:sticky;top:0;z-index:60;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;background:#f59e0b;color:#1c1303;padding:8px 18px;font-weight:600}
+.aqt-bar span{flex:1 1 300px}
+.aqt-bar .btn{background:#fff;border-color:#fff;color:#10263a}
+[data-mode=practice] #logout,[data-mode=practice] #backend{display:none}
+/* a quotation made in the practice ground must never pass for a real one, also not on paper */
+[data-mode=practice] .aq-quote-document{position:relative}
+[data-mode=practice] .aq-quote-document::after{content:"";position:absolute;inset:0;z-index:3;pointer-events:none;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='760' height='430'%3E%3Cg transform='rotate(-20 380 215)' font-family='Leelawadee UI,Noto Sans Thai,Tahoma,sans-serif' font-weight='700' text-anchor='middle' fill='%23c2410c' fill-opacity='.2'%3E%3Ctext x='380' y='205' font-size='74'%3Eตัวอย่าง SAMPLE%3C/text%3E%3Ctext x='380' y='250' font-size='30'%3Eทำในสนามซ้อม ใช้ไม่ได้จริง%3C/text%3E%3C/g%3E%3C/svg%3E") center top/min(760px,100%) auto repeat-y;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.aqt-lessons{display:grid;grid-template-columns:repeat(auto-fill,minmax(272px,1fr));gap:12px;margin-top:10px}
+.aqt-lesson{border:1px solid var(--line,#e2e7ec);border-radius:12px;padding:13px 14px;display:flex;flex-direction:column;gap:5px;background:#fff}
+.aqt-lesson.done{border-color:#7cc4a4;background:#f4fbf7}
+.aqt-lesson h3{margin:0;font-size:16.5px}
+.aqt-lesson p{margin:0;flex:1}
+.aqt-lesson .chips{margin-top:5px}
+.aqt-num{display:inline-flex;align-items:center;justify-content:center;min-width:25px;height:25px;border-radius:50%;background:#10263a;color:#fff;font-size:13.5px;font-weight:700;margin-right:8px;padding:0 5px}
+.aqt-lesson.done .aqt-num{background:#1d8a5b}
+.aqt-track{height:9px;border-radius:5px;background:#e4eaef;overflow:hidden;margin:8px 0 2px}
+.aqt-track i{display:block;height:100%;background:#f59e0b;border-radius:5px}
+.aqt-lessons+*,#aqt-lessons>div+div{margin-top:22px}
+#aqt-guide,#aqt-lessons{scroll-margin-top:88px}
+#aqt-lessons>div>h3{margin:16px 0 0;font-size:16px;color:var(--muted,#65778b)}
+.aqt-read{display:grid;grid-template-columns:232px minmax(0,1fr);gap:28px;margin-top:14px;align-items:start}
+.aqt-read>div:first-child{position:sticky;top:78px}
+[data-mode=practice] .aqt-read>div:first-child{top:120px}
+.aqt-find{width:100%;box-sizing:border-box;font:inherit;padding:9px 12px;border:1px solid #c9d5df;border-radius:8px;margin-bottom:6px}
+.aqt-chapters{display:flex;flex-direction:column;gap:1px;max-height:calc(100vh - 210px);overflow:auto;position:relative}
+.aqt-chapters h3{font-size:13px;color:var(--muted,#65778b);margin:11px 0 2px 10px}
+.aqt-chapters button{font:inherit;text-align:left;border:0;background:none;color:inherit;padding:7px 10px;border-radius:7px;cursor:pointer}
+.aqt-chapters button:hover{background:#eef3f7}
+.aqt-chapters button.active{background:#10263a;color:#fff;font-weight:700}
+.aqt-after{margin-top:22px;padding-top:16px;border-top:1px solid var(--line,#e2e7ec)}
+.aqt-after:empty{display:none}
+.aqt-guide{max-width:940px;font-size:16px;line-height:1.65}
+.aqt-guide header{margin:0 0 12px}
+.aqt-guide header h2{margin:0;font-size:25px}
+.aqt-guide .when{color:var(--muted,#65778b);margin:3px 0 0}
+.aqt-guide h3{margin:22px 0 6px;font-size:18px}
+.aqt-guide p{margin:6px 0}
+.aqt-guide .pic{display:block;width:auto;max-width:min(100%,680px);height:auto;border:1px solid var(--line,#d5dfe7);border-radius:10px;margin:12px 0;background:#eef2f5}
+.aqt-guide .pic.wide{max-width:100%}
+.aqt-guide ul,.aqt-guide ol{padding-left:24px;margin:8px 0}
+.aqt-guide li{margin:6px 0}
+.aqt-guide .n{list-style:none;counter-reset:n;padding:0;margin:10px 0}
+.aqt-guide .n>li{counter-increment:n;position:relative;padding-left:36px;margin:0 0 9px}
+.aqt-guide .n>li::before{content:counter(n);position:absolute;left:0;top:1px;width:25px;height:25px;border-radius:50%;background:#e11d48;color:#fff;font-weight:700;font-size:14px;line-height:25px;text-align:center}
+.aqt-guide .side{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:22px;align-items:start;margin:14px 0}
+.aqt-guide .side .pic{margin:4px 0;max-width:100%}
+.aqt-guide .side .n{margin-top:0}
+.aqt-guide .side .pic{cursor:zoom-in}
+.aqt-guide .side .pic.big{grid-column:1/-1;cursor:zoom-out}
+.aqt-guide .tip,.aqt-guide .warn,.aqt-guide .try{border:0;border-left:4px solid #0b7f7a;background:#eaf5f5;border-radius:6px;padding:10px 14px;margin:14px 0;color:inherit}
+.aqt-guide .warn{border-color:#f59e0b;background:#fff4df}
+.aqt-guide .try{border-color:#3156a8;background:#edf1fb}
+.aqt-guide .warn h3{margin:0 0 4px}
+.aqt-guide .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;margin:12px 0}
+.aqt-guide .card{border:1px solid var(--line,#d5dfe7);border-radius:8px;padding:11px 15px;margin:0;background:none;box-shadow:none}
+.aqt-guide .flow{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:10px;margin:10px 0}
+.aqt-guide .flow div{border:1px solid #9fc6c4;border-radius:8px;background:#f3faf9;padding:10px 12px;font-size:14.5px;line-height:1.5}
+.aqt-guide .flow b{display:block;color:#0b5f5b;font-size:15.5px}
+.aqt-guide .flow p{margin:3px 0 6px}
+.aqt-guide table{border-collapse:collapse;width:100%;margin:12px 0;font-size:15px}
+.aqt-guide th{background:#10263a;color:#fff;text-align:left;padding:8px 11px;border:0;font-size:inherit;text-transform:none;letter-spacing:0}
+.aqt-guide td{border-bottom:1px solid var(--line,#d5dfe7);padding:9px 11px;text-align:left;vertical-align:top;font-size:inherit}
+.aqt-guide a{color:#0b6f9a}
+@media(max-width:1180px){.aqt-guide .side{grid-template-columns:1fr}}
+@media(max-width:850px){.aqt-read{grid-template-columns:1fr}.aqt-read>div:first-child{position:static}.aqt-chapters{max-height:230px;border:1px solid var(--line,#d5dfe7);border-radius:8px;padding:4px 6px 8px}.aqt-guide table{display:block;overflow-x:auto}}
+@media(max-width:640px){.aqt-card{width:calc(100vw - 16px);max-height:52vh;padding:11px 13px;font-size:15px}.aqt-hello{right:8px;bottom:8px}}
+@media(prefers-reduced-motion:reduce){.aqt-frame.act,.aqt-hand.tap svg{animation:none}.aqt-hand,.aqt-frame{transition:none}}
+@media print{.aqt,.aqt-bar,.aqt-hello{display:none!important}}
+/* a message of the CRM never lies in the way of the place that a lesson marks */
+html.aqt-on .sd-toast{pointer-events:none}
+@media(max-width:640px){html.aqt-on .sd-toast{opacity:.6;bottom:4px}}

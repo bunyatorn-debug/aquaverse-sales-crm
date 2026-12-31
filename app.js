@@ -16,12 +16,12 @@ function nav(){
  if(!all.some(x=>x[0]===current))current='overview';
  const primaryKeys=['overview','leads','directory','deals','conversations','quotes','bookings','tasks'];
  const secondaryKeys=['products','templates','data-management','review','profile','team','email-settings','help','about'];
- const item=k=>all.find(x=>x[0]===k),button=([k,i,en,th],secondary=false)=>btn(i+'  '+T(en,th)+AQLeadInbox.badge(k),()=>go(k),'nav-button '+(secondary?'secondary-nav ':'')+(current===k?'active':''));
+ const item=k=>all.find(x=>x[0]===k),button=([k,i,en,th],secondary=false)=>{const b=btn(i+'  '+T(en,th)+AQLeadInbox.badge(k),()=>go(k),'nav-button '+(secondary?'secondary-nav ':'')+(current===k?'active':''));b.dataset.page=k;return b;};
  setText('workspace',T('WORKSPACE','พื้นที่ทำงาน'));setText('sideText',T('Private CRM · Authenticated server','CRM ภายใน · เชื่อม Server ผ่าน Login'));
  $('nav').replaceChildren(...primaryKeys.map(item).filter(Boolean).map(x=>button(x)),h('div','nav-section',T('Library & workspace','คลังข้อมูลและการตั้งค่า')),...secondaryKeys.map(item).filter(Boolean).map(x=>button(x,true)));
  setText('crumb',T(...item(current).slice(2)));$('th').classList.toggle('active',lang==='th');$('en').classList.toggle('active',lang==='en');document.documentElement.lang=lang;
- setText('foot',T('Columbia Pictures Aquaverse · Cloud V4.3.1 · Sales workspace','Columbia Pictures Aquaverse · Cloud V4.3.1 · พื้นที่งานฝ่ายขาย'));
- setText('backend',summary?T('CLOUD V4.3.1 · CONNECTED','CLOUD V4.3.1 · เชื่อมแล้ว'):T('Connecting…','กำลังเชื่อมระบบ…'));
+ setText('foot',T('Columbia Pictures Aquaverse · Cloud V4.3.2 · Sales workspace','Columbia Pictures Aquaverse · Cloud V4.3.2 · พื้นที่งานฝ่ายขาย'));
+ setText('backend',summary?T('CLOUD V4.3.2 · CONNECTED','CLOUD V4.3.2 · เชื่อมแล้ว'):T('Connecting…','กำลังเชื่อมระบบ…'));
 }
 async function api(path,b={}){try{return await AQAuth.call(path,AQV4Workspace.requestBody(path,b))}catch(e){if(session&&!AQAuth.isSignedIn())location.reload();throw e}}
 function head(en,th,descEn,descTh,eyEn='SALES WORKSPACE',eyTh='พื้นที่ทำงานฝ่ายขาย'){return h('div','heading',h('div','eyebrow',T(eyEn,eyTh)),h('h1','',T(en,th)),h('p','',T(descEn,descTh)))}
@@ -253,7 +253,7 @@ async function finishLogin(restoring=false){
   AQAuth.remember();session=authorized;if(restoring)restoreView();
   session=authorized;summary=nextSummary;applyState(nextState);await AQV4Workspace.start();rememberView();
   $('top-user').textContent=session.display_name+' · '+session.role;
-  loginForm.reset();$('cloud-login').hidden=true;$('cloud-shell').hidden=false;nav();render();AQLeadInbox.start();
+  loginForm.reset();$('cloud-login').hidden=true;$('cloud-shell').hidden=false;nav();render();AQLeadInbox.start();window.AQTour?.start();
 }
 async function loginTask(task,restoreAttempt=false){
   if(loginBusy)return;loginBusy=true;submitButton.disabled=googleButton.disabled=true;$('cloud-login-error').textContent='';
@@ -271,7 +271,7 @@ $('cloud-access-recheck').addEventListener('click',()=>loginTask(()=>finishLogin
 $('cloud-access-switch').addEventListener('click',()=>loginTask(async()=>{requestPanel.hidden=true;await AQAuth.signOut();await AQAuth.startGoogle();}));
 loginTask(async()=>{if(await AQAuth.googleCallback()){await finishLogin();return;}if(AQAuth.restore())await finishLogin(true)},true);
 // Hide previously loaded data immediately if another CRM tab signs out or changes account.
-function lockWorkspace(){AQV4Workspace.reset();AQTeamWorkspace.reset();for(const dialog of document.querySelectorAll('dialog')){if(dialog.open)dialog.close();dialog.remove();}session=null;summary=null;staff=[];crmDemo={leads:[],messages:[],quotes:[],bookings:[],notes:[]};$('cloud-shell').hidden=true;$('cloud-login').hidden=false;closeDrawer();$('view').replaceChildren();const modal=$('crm-modal');if(modal?.open)modal.close();}
+function lockWorkspace(){window.AQTour?.stop();AQV4Workspace.reset();AQTeamWorkspace.reset();for(const dialog of document.querySelectorAll('dialog')){if(dialog.open)dialog.close();dialog.remove();}session=null;summary=null;staff=[];crmDemo={leads:[],messages:[],quotes:[],bookings:[],notes:[]};$('cloud-shell').hidden=true;$('cloud-login').hidden=false;closeDrawer();$('view').replaceChildren();const modal=$('crm-modal');if(modal?.open)modal.close();}
 window.addEventListener('storage',e=>{if((e.key===AQAuth.sessionKey||e.key===null)&&AQAuth.sessionChanged()){AQAuth.clear();lockWorkspace();location.reload();}});
 window.addEventListener('pageshow',e=>{if(e.persisted&&session){lockWorkspace();location.reload();}});
 $('logout').addEventListener('click',async()=>{clearView();lockWorkspace();await AQAuth.signOut();location.reload()});$('refresh').addEventListener('click',()=>refreshState(true,true));
