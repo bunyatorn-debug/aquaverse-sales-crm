@@ -8,7 +8,7 @@
  const me=()=>session?.username||'',manager=()=>session?.role==='manager';
  const day=(n=0,from=crmToday())=>{const d=new Date(from+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);};
  const gap=(a,b)=>Math.round((Date.parse(b+'T12:00:00Z')-Date.parse(a+'T12:00:00Z'))/864e5);
- const nice=(iso,long=false)=>iso?new Date(iso+'T12:00:00Z').toLocaleDateString(lang==='th'?'th-TH':'en-GB',{timeZone:'UTC',weekday:long?'long':'short',day:'numeric',month:'short',...(long?{year:'numeric'}:{})}):'—';
+ const nice=(iso,long=false)=>iso?new Date(iso+'T12:00:00Z').toLocaleDateString(lang==='th'?'th-TH':'en-GB',{timeZone:'UTC',weekday:long?'long':'short',day:'numeric',month:'short',...(long||iso.slice(0,4)!==new Date(Date.now()+252e5).toISOString().slice(0,4)?{year:'numeric'}:{})}):'—';
  const localDay=ts=>new Date(ts).toLocaleDateString('sv-SE',{timeZone:'Asia/Bangkok'}),localTime=ts=>new Date(ts).toLocaleTimeString('en-GB',{timeZone:'Asia/Bangkok',hour:'2-digit',minute:'2-digit'});
  const stamp=()=>localDay(Date.now())+'T'+localTime(Date.now())+':00+07:00';
  const clean=s=>String(s||'').toLowerCase().normalize('NFC').replace(/\s+/g,' ').trim();
