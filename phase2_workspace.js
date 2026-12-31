@@ -48,7 +48,9 @@
   function enabled(key) { return !!config && config.enabled !== false && config.capabilities?.[key] === true; }
   function scopeCapabilities(page) {
     const key = page === 'data-management' ? 'data_search' : page === 'conversations' ? (salesConversationTab === 'calls' ? 'activities' : 'inbox') : page;
-    return config?.filter_capabilities?.[key] || [];
+    const allowed = config?.filter_capabilities?.[key] || [];
+    // Over all customers only these three are answered in time. Owner, date, pipeline and status ran into the time limit of the database (HTTP 500, 31 Dec 2026), so the page does not offer them.
+    return page === 'data-management' ? allowed.filter(name => ['q', 'categories', 'market'].includes(name)) : allowed;
   }
   function directoryScope(body, filters) {
     if (!scopeCapabilities('directory').length) return body;
@@ -70,8 +72,9 @@
       box.append(field('Pipeline', 'Pipeline', select([['', T('All pipelines', 'ทุก Pipeline')], ...pipelines.map(item => [String(item.id), item.label])], filters.pipeline_id || '', value => { filters.pipeline_id = value; filters.stage_id = ''; onChange(); })));
       if (pipeline && allowed.includes('stage_id')) box.append(field('Stage', 'ขั้นตอน', select([['', T('All stages', 'ทุกขั้นตอน')], ...(pipeline.stages || []).map(item => [String(item.id), item.label])], filters.stage_id || '', value => { filters.stage_id = value; onChange(); })));
     }
-    const inactive = ['team', 'market', 'pipeline_id', 'stage_id'].filter(key => filters[key] && !allowed.includes(key));
-    if (inactive.length && page !== 'products') box.append(h('p', 'muted small', T('This page does not support the selected filters: ', 'หน้านี้ยังไม่รองรับตัวกรองที่เลือก: ') + inactive.join(', ') + T('. Clear them or use a supported data workspace.', ' ให้ล้างตัวกรองหรือใช้หน้าข้อมูลที่รองรับ')));
+    const names = {owner: T('Owner', 'ผู้ดูแล'), date_from: T('Date', 'วันที่'), date_to: T('Date', 'วันที่'), team: T('Team', 'ทีม'), market: T('Market', 'ตลาด'), pipeline_id: 'Pipeline', stage_id: T('Stage', 'ขั้นตอน')};
+    const inactive = [...new Set(Object.keys(names).filter(key => filters[key] && !allowed.includes(key)).map(key => names[key]))];
+    if (inactive.length && page !== 'products') box.append(h('p', 'muted small', T('Not used on this page: ', 'หน้านี้ไม่ได้ใช้ตัวกรอง: ') + inactive.join(', ')));
     return box;
   }
   function note(en, th, danger = false) { return notice(en, th, danger); }
@@ -164,19 +167,18 @@
     return textValue(value);
   }
   function filtersNote(data) {
-    return h('p', 'p2-caption', data.date_semantics ? T('Date filter: ', 'วันที่ที่ใช้กรอง: ') + textValue(data.date_semantics) : T('Filters and pages include only records you are allowed to view.', 'ตัวกรองและการแบ่งหน้าใช้เฉพาะรายการที่คุณมีสิทธิ์ดู'));
+    return h('p', 'p2-caption', data.date_semantics ? T('Date filter: ', 'วันที่ที่ใช้กรอง: ') + AQTrue.dates(textValue(data.date_semantics)) : T('Filters and pages include only records you are allowed to view.', 'ตัวกรองและการแบ่งหน้าใช้เฉพาะรายการที่คุณมีสิทธิ์ดู'));
   }
   async function renderData(out) {
     owned(out);
     out.replaceChildren(head('Customer data management', 'จัดการข้อมูลลูกค้า', 'Find customers, review data and keep historical records connected.', 'ค้นหาลูกค้า ตรวจข้อมูล และเชื่อมประวัติไว้ด้วยกัน'));
     const tabs = [['records', 'Records', 'รายชื่อ']];
     if (enabled('segments')) tabs.push(['segments', 'Segments', 'กลุ่มลูกค้า']);
-    if (manager() && enabled('duplicates')) tabs.push(['duplicates', 'Duplicate review', 'ตรวจรายการอาจซ้ำ']);
     if (manager()) tabs.push(['review', 'Review data', 'ตรวจข้อมูล'], ['import', 'Import', 'นำเข้า'], ['export', 'Export', 'ส่งออก'], ['migration', 'Migration audit', 'ตรวจการย้ายข้อมูล']);
     if (!tabs.some(t => t[0] === activeDataTab)) activeDataTab = 'records';
     const tabbar = h('div', 'p2-tabs'); tabbar.setAttribute('role', 'tablist'); tabbar.setAttribute('aria-label', T('Data workspaces', 'หน้าจัดการข้อมูล'));
     const panel = h('section', 'p2-panel'); panel.id = 'p2-data-panel'; panel.setAttribute('role', 'tabpanel');
-    const renderers = {records: renderRecords, segments: renderSegments, duplicates: renderDuplicates, review: renderConflicts, import: renderImport, export: renderExport, migration: renderAudit};
+    const renderers = {records: renderRecords, segments: renderSegments, review: renderConflicts, import: renderImport, export: renderExport, migration: panel => AQTrue.audit(panel)};
     let generation = 0;
     async function selectTab(key) {
       activeDataTab = key; const g = ++generation;
@@ -198,25 +200,20 @@
     await selectTab(activeDataTab);
   }
   async function renderRecords(panel) {
-    let entity = 'companies', q = scope().q || '', page = 1, request = 0, market = '', status = '', lastRows = [];
+    let entity = 'companies', q = scope().q || '', page = 1, request = 0, lastRows = [];
     const selected = new Map(), result = h('div', ''), selectedNotice = h('p', 'muted small'), toolbar = h('div', 'p2-filter-grid');
     const kind = select([['companies', tr(titles.companies)], ['contacts', tr(titles.contacts)]], entity, v => { entity = v; selected.clear(); page = 1; load(); });
     const query = searchInput(q, v => { q = v; page = 1; load(); }, T('Name, email or phone', 'ชื่อ อีเมล หรือเบอร์โทร'));
-    const marketField = crmInput('p2_market', '', 'text'); marketField.maxLength = 100; marketField.placeholder = T('Exact recorded market', 'ตลาดตามที่บันทึก');
-    const statusField = crmInput('p2_status', '', 'text'); statusField.maxLength = 100; statusField.placeholder = T('Exact recorded status', 'สถานะตามที่บันทึก');
-    const apply = btn(T('Apply extra filters', 'ใช้ตัวกรองเพิ่มเติม'), () => { market = marketField.value.trim(); status = statusField.value.trim(); page = 1; load(); });
     toolbar.append(field('Record type', 'ชนิดข้อมูล', kind), field('Search', 'ค้นหา', query, 'p2-search'));
-    if (!scopeCapabilities('data-management').includes('market')) toolbar.append(field('Market', 'ตลาด', marketField));
-    toolbar.append(field('Sales status', 'สถานะการขาย', statusField), apply);
     const createSegment = btn(T('Create static segment from selection', 'สร้างกลุ่มจากรายการที่เลือก'), () => segmentEditor({kind: 'static', entity, member_ids: [...selected.keys()]}, () => { activeDataTab = 'segments'; render(); }));
     createSegment.disabled = true;
     const resetSelection = btn(T('Clear selection', 'ล้างที่เลือก'), () => { selected.clear(); load(); });
-    panel.append(toolbar, h('p', 'muted small', T('Customer categories and saved views use the filter bar above. Search results include only permitted records.', 'ใช้กลุ่มลูกค้าและมุมมองที่บันทึกจากแถบด้านบน ผลค้นหาแสดงเฉพาะรายการที่มีสิทธิ์')), h('div', 'p2-transfer-actions', selectedNotice, createSegment, resetSelection), result);
+    panel.append(toolbar, h('p', 'muted small', T('Customer categories and saved views use the filter bar above. Search results include only permitted records.', 'ใช้กลุ่มลูกค้าและมุมมองที่บันทึกจากแถบด้านบน ผลค้นหาแสดงเฉพาะรายการที่มีสิทธิ์') + ' ' + T('Records without a name come first. Type a name, e-mail or phone number to find a customer.', 'รายการที่ไม่มีชื่อแสดงก่อน พิมพ์ชื่อ อีเมล หรือเบอร์โทรเพื่อค้นหา')), h('div', 'p2-transfer-actions', selectedNotice, createSegment, resetSelection), result);
     function selectionChanged() { selectedNotice.textContent = T('Selected records: ', 'รายการที่เลือก: ') + selected.size + '/100'; createSegment.disabled = !selected.size; }
     async function load() {
       const sequence = ++request; result.replaceChildren(loading()); selectionChanged();
       try {
-        const data = await call('data_search', {entity, filters: cleanFilters({q, ...(market ? {market} : {}), ...(status ? {status} : {})}), page, page_size: 25});
+        const data = await call('data_search', {entity, filters: cleanFilters({q}, 'data-management'), page, page_size: 25});
         if (!current(result) || sequence !== request) return; lastRows = data.items || [];
         const rows = lastRows.map(row => {
           const check = h('input', ''); check.type = 'checkbox'; check.checked = selected.has(row.id); check.setAttribute('aria-label', T('Select ', 'เลือก ') + (row.name || row.id));
@@ -224,7 +221,7 @@
           const actions = h('div', 'chips', recordButton({...row, entity}));
           if (entity === 'contacts' && enabled('recommendations')) actions.append(btn(T('Review company match', 'ตรวจบริษัทที่ตรงกัน'), () => matchingSuggestions(row.id)));
           if (row.can_edit === true || manager() && row.read_only !== true) actions.append(btn(T('Edit local details', 'แก้ข้อมูลใน CRM'), () => editRecord({...row, entity}, load)));
-          return [check, h('div', '', h('strong', '', row.name || '—'), entity === 'contacts' && row.company_name ? h('div', 'muted small', row.company_name) : null, badges(row)), h('div', '', row.email || '—', h('div', 'muted small', row.phone || ''), h('div', 'muted small', row.job_title || '')), h('div', '', row.market || '—', h('div', 'muted small', row.owner_name || (row.owner ? ownerName(row.owner) : ''))), h('span', 'muted small', completeness(row.completeness)), actions];
+          return [check, h('div', '', h('strong', '', row.name || T('No name recorded', 'ไม่มีชื่อในข้อมูลเดิม')), entity === 'contacts' && row.company_name ? h('div', 'muted small', row.company_name) : null, badges(row)), h('div', '', row.email || '—', h('div', 'muted small', row.phone || ''), h('div', 'muted small', row.job_title || '')), h('div', '', row.market || '—', h('div', 'muted small', row.owner_name || (row.owner ? ownerName(row.owner) : ''))), h('span', 'muted small', completeness(row.completeness)), actions];
         });
         result.replaceChildren(filtersNote(data), rows.length ? table([['Select', 'เลือก'], ['Customer', 'ลูกค้า'], ['Contact details', 'ช่องทางติดต่อ'], ['Market / owner', 'ตลาด / ผู้ดูแล'], ['Completeness', 'ความครบถ้วน'], ['Actions', 'จัดการ']], rows) : empty(), paging(data, p => { page = p; load(); }));
       } catch (err) { if (current(result) && sequence === request) error(result, err, load); }
@@ -491,7 +488,7 @@
       const sequence = generation;
       try {
         busy = true; download.disabled = true; status.textContent = T('Preparing permitted records…', 'กำลังเตรียมข้อมูลตามสิทธิ์…');
-        const data = await call('export_page', {entity: entity.value, filters: cleanFilters({q: query.value.trim()}), after: cursor || undefined, limit: 100});
+        const data = await call('export_page', {entity: entity.value, filters: cleanFilters({q: query.value.trim()}, 'data-management'), after: cursor || undefined, limit: 100});
         if (!current(panel) || sequence !== generation) return;
         if (!Array.isArray(data.items) || !Array.isArray(data.columns) || data.items.length > 100) throw Error(T('The export could not be prepared. Please try again.', 'ยังเตรียมไฟล์ส่งออกไม่ได้ กรุณาลองอีกครั้ง'));
         page++; const name = 'Aquaverse_CRM_' + entity.value + '_Batch_' + String(page).padStart(4, '0') + '.csv';
@@ -508,7 +505,7 @@
   function attachCustomer(body, companyKey, contactId = '') {
     if (!enabled('history')) return;
     owned(body);
-    const sectionNode = section('Preserved customer history', 'ประวัติลูกค้าที่เก็บไว้', h('p', 'muted small', T('Historical records keep their source identity and values. They do not create new payments, bookings or messages. The customer-search text does not restrict this customer’s history.', 'ประวัติคงรหัสและค่าต้นฉบับไว้ โดยไม่สร้างการชำระเงิน การจอง หรือข้อความใหม่ คำค้นที่ใช้หาลูกค้าไม่จำกัดประวัติของลูกค้ารายนี้')));
+    const sectionNode = section('Preserved customer history', 'ประวัติลูกค้าที่เก็บไว้', h('p', 'muted small', T('Historical records keep their source identity and values. They do not create new payments, bookings or messages. Filters and search words of other pages do not restrict this customer’s history.', 'ประวัติคงรหัสและค่าต้นฉบับไว้ โดยไม่สร้างการชำระเงิน การจอง หรือข้อความใหม่ ตัวกรองและคำค้นของหน้าอื่นไม่จำกัดประวัติของลูกค้ารายนี้')));
     const result = h('div', ''), toolbar = h('div', 'p2-filter-grid'); let type = '', q = '', page = 1, request = 0, timer = 0;
     const find = h('input', ''); find.type = 'search'; find.maxLength = 120; find.placeholder = T('Voucher no., name or HubSpot number', 'เลข Voucher ชื่อ หรือรหัส HubSpot');
     find.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => { q = find.value.trim(); page = 1; load(); }, 350); });
@@ -519,7 +516,7 @@
     async function load() {
       const sequence = ++request; result.replaceChildren(loading());
       try {
-        const data = await call('history_list', {company_key: companyKey, contact_id: contactId || undefined, object_type: type || undefined, filters: cleanFilters({q}), page, page_size: 25});
+        const data = await call('history_list', {company_key: companyKey, contact_id: contactId || undefined, object_type: type || undefined, filters: q ? {q} : {}, page, page_size: 25});
         if (!current(result) || sequence !== request) return;
         result.replaceChildren(filtersNote(data), data.items?.length ? table([['Record', 'รายการ'], ['Date', 'วันที่'], ['Amount / status', 'มูลค่า / สถานะ'], ['Coverage', 'ความครอบคลุม'], ['Actions', 'จัดการ']], data.items.map(row => [h('div', '', h('strong', '', row.title || titleFor(row.object_type)), h('div', 'muted small', [titleFor(row.object_type), row.source_id, row.source_owner].filter(Boolean).join(' · ')), badges(row)), when(row.event_at), h('div', '', row.amount === null || row.amount === undefined ? '—' : Number(row.amount).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' ' + (row.currency || ''), h('div', 'muted small', row.stage_label || row.record_status || row.stage_id || row.status || '')), coverageLabel(row.coverage), btn(T('Read history', 'อ่านประวัติ'), () => openHistory(row))])) : empty('No preserved records match this customer and filter yet. This does not establish that no source history exists.', 'ยังไม่มีประวัติที่เก็บไว้ตรงกับลูกค้าและตัวกรองนี้ ไม่ได้ยืนยันว่าต้นฉบับไม่มีประวัติ'), paging(data, p => { page = p; load(); }));
       } catch (err) { if (current(result) && sequence === request) error(result, err, load); }
@@ -535,7 +532,7 @@
         const data = await call('history_detail', {id: row.id, property_page: propertyPage}); if (!current(body) || !d.open || sequence !== request) return;
         const record = data.record || data;
         const coverage = record.coverage && typeof record.coverage === 'object' ? record.coverage.documents_reconciled === true ? T('Preserved record; check migration audit for full coverage', 'เก็บรายการแล้ว ตรวจความครบถ้วนทั้งหมดที่ผลย้ายข้อมูล') : T('Preserved record; documents or relationships may still be incomplete', 'เก็บรายการแล้ว เอกสารหรือความสัมพันธ์อาจยังไม่ครบ') : textValue(record.coverage);
-        body.replaceChildren(h('h3', '', record.title || row.title || titleFor(record.object_type)), badges({...record, historical: true}), h('div', 'detail-grid', cell('Record type', 'ชนิดข้อมูล', titleFor(record.object_type)), cell('Source ID', 'รหัสต้นฉบับ', record.source_id || '—'), cell('Original event date', 'วันเวลาต้นฉบับ', when(record.event_at)), cell('Source owner', 'ผู้ดูแลต้นฉบับ', record.source_owner_id || '—'), cell('Amount', 'มูลค่า', record.amount === null || record.amount === undefined ? '—' : textValue(record.amount) + ' ' + (record.currency || '')), cell('Coverage', 'ความครอบคลุม', coverage)), ...[(data.summary || record.summary) ? h('p', 'p2-record-body', textValue(data.summary || record.summary)) : null].filter(Boolean), ...[(data.body || record.body) ? h('div', 'p2-record-body', textValue(data.body || record.body)) : null].filter(Boolean));
+        body.replaceChildren(h('h3', '', record.title || row.title || titleFor(record.object_type)), badges({...record, historical: true}), h('div', 'detail-grid', cell('Record type', 'ชนิดข้อมูล', titleFor(record.object_type)), cell('Source ID', 'รหัสต้นฉบับ', record.source_id || '—'), cell('Original event date', 'วันเวลาต้นฉบับ', when(record.event_at)), cell('Source owner', 'ผู้ดูแลต้นฉบับ', record.source_owner || row.source_owner || record.source_owner_id || '—'), cell('Amount', 'มูลค่า', record.amount === null || record.amount === undefined ? '—' : textValue(record.amount) + ' ' + (record.currency || '')), cell('Coverage', 'ความครอบคลุม', coverage)), ...[typeof (data.summary || record.summary) === 'string' ? h('p', 'p2-record-body', data.summary || record.summary) : null].filter(Boolean), ...[(data.body || record.body) ? h('div', 'p2-record-body', textValue(data.body || record.body)) : null].filter(Boolean));
         const properties = data.properties || record.properties || {};
         if (Object.keys(properties).length) body.append(section('Original recorded details', 'รายละเอียดที่บันทึกในต้นฉบับ', table([['Field', 'ข้อมูล'], ['Recorded value', 'ค่าที่บันทึก']], Object.entries(properties).map(([key, value]) => [key, textValue(value)])), data.property_pagination ? paging({...data.property_pagination, items: Object.keys(properties)}, page => { propertyPage = page; load(); }) : null));
         const associations = data.associations || record.associations || [];
@@ -619,6 +616,7 @@
       updateMonthTitle();
       controls.append(title, h('div', 'chips', btn('‹', () => { crmMonth = new Date(crmMonth.getFullYear(), crmMonth.getMonth() - 1, 1); page = 1; updateMonthTitle(); load(); }), btn(T('Today', 'วันนี้'), () => { crmMonth = new Date(); page = 1; updateMonthTitle(); load(); }), btn('›', () => { crmMonth = new Date(crmMonth.getFullYear(), crmMonth.getMonth() + 1, 1); page = 1; updateMonthTitle(); load(); }), field('Booking view', 'มุมมองการจอง', select([['calendar', T('Selected month', 'เดือนที่เลือก')], ['list', T('Filtered list', 'รายการตามตัวกรอง')]], mode, value => { mode = value; page = 1; load(); }))));
     }
+    if (module === 'quotes') controls.append(AQTrue.quotesNote());
     panel.append(controls, result);
     async function load() {
       const sequence = ++request; result.replaceChildren(loading());
@@ -632,7 +630,7 @@
           filters.date_to = filters.date_to && filters.date_to < to ? filters.date_to : to;
           if (filters.date_from > filters.date_to) { result.replaceChildren(empty('The selected calendar month is outside your date filter.', 'เดือนที่เลือกอยู่นอกช่วงวันที่กรอง')); return; }
         }
-        const data = await call('scoped_records', {module, filters, page, page_size: module === 'quotes' ? 50 : 25}); if (!current(result) || sequence !== request) return;
+        const [data, visits] = await Promise.all([call('scoped_records', {module, filters, page, page_size: module === 'quotes' ? 50 : 25}), prefix ? AQTrue.visits(filters).catch(() => ({})) : {}]); if (!current(result) || sequence !== request) return;
         for (const item of data.customer_cases || []) { const existing = crmLead(item.id); if (existing) Object.assign(existing, item); else crmDemo.leads.push(item); }
         const rows = data.items || [];
         if (module === 'quotes') AQSalesTools.newestFirst(rows); if (Array.isArray(crmDemo[module])) for (const row of rows) { const existing = crmDemo[module].find(x => x.id === row.id); if (existing) Object.assign(existing, row); else crmDemo[module].push(row); }
@@ -644,9 +642,9 @@
           for (let i = 0; i < start; i++) grid.append(h('div', 'calendar-day blank'));
           for (let day = 1; day <= monthLength; day++) {
             const date = prefix + '-' + String(day).padStart(2, '0');
-            grid.append(h('div', 'calendar-day', h('strong', '', day), ...rows.filter(row => row.date === date && row.status !== 'Cancelled').map(row => btn([row.time, crmName(row.lead)].filter(Boolean).join(' '), () => crmBooking(row.lead, row), 'calendar-event'))));
+            grid.append(h('div', 'calendar-day', h('strong', '', day), ...rows.filter(row => row.date === date && row.status !== 'Cancelled').map(row => btn([row.time, crmName(row.lead)].filter(Boolean).join(' '), () => crmBooking(row.lead, row), 'calendar-event')), ...AQTrue.visitsOf(visits[date])));
           }
-          result.append(h('p', 'p2-caption', T('The calendar shows bookings on the current result page. Use the next page to inspect additional bookings in this month.', 'ปฏิทินแสดงการจองจากหน้ารายการปัจจุบัน ใช้หน้าถัดไปเพื่อตรวจการจองเพิ่มเติมของเดือนนี้')), grid);
+          result.append(h('p', 'p2-caption', T('Dashed: visit date written in a deal, not a confirmed booking. Solid: booking made in this CRM.', 'กรอบเส้นประ = วันเข้าชมที่กรอกในดีล ยังไม่ใช่การจองที่ยืนยันแล้ว · กรอบทึบ = การจองที่ทำใน CRM') + (Number(data.pages) > 1 ? T(' More bookings of this month are on the next page.', ' · การจองของเดือนนี้ยังมีต่อในหน้าถัดไป') : '')), grid);
         }
         const heading = module === 'activities' ? ['Calls & sales activities', 'การโทรและกิจกรรมฝ่ายขาย'] : module === 'quotes' ? ['Quotations in this view', 'ใบเสนอราคาในมุมมองนี้'] : ['Bookings in this view', 'การจองในมุมมองนี้'];
         const card = module === 'activities' ? AQSalesWorkspace.activityCard : module === 'quotes' ? crmQuoteCard : crmBookingCard;
@@ -907,24 +905,6 @@
       function refreshPeople() { const selected = cases.find(item => item.id === lead.value); const previous = assignee.value || c.assigned_to || ''; const permitted = staff.filter(item => item.active !== false && (item.role === 'manager' || item.username === selected?.owner)); assignee.replaceChildren(...[['', T('Unassigned', 'ยังไม่มอบหมาย')], ...permitted.map(item => [item.username, item.display_name])].map(([value, label]) => { const option = h('option', '', label); option.value = value; return option; })); assignee.value = permitted.some(item => item.username === previous) ? previous : ''; }
       lead.addEventListener('change', refreshPeople); refreshPeople();
       formDialog(T('Verify conversation customer', 'ตรวจลูกค้าของการสนทนา'), [note('Choose an existing local sales case only after checking the sender and evidence. This links the local conversation; it does not change the source contact or any historical record.', 'เลือกงานขายใน CRM หลังตรวจผู้ส่งและหลักฐาน ขั้นตอนนี้เชื่อมการสนทนาในระบบ ไม่แก้ผู้ติดต่อที่ต้นทางหรือประวัติ'), field('Customer case', 'งานขายลูกค้า', lead), field('Assigned salesperson', 'ผู้รับผิดชอบ', assignee), field('Identity evidence and reason', 'หลักฐานตัวตนและเหตุผล', reason), h('p', 'muted small', T('This selector contains the customer cases currently loaded for your account. Open the intended customer case first if it is absent.', 'รายการนี้มีงานขายที่โหลดไว้ตามสิทธิ์ หากไม่พบให้เปิดงานขายลูกค้าที่ต้องการก่อน'))], fd => ({action: 'inbox_update', id: c.id, version: c.version, lead: String(fd.get('lead') || ''), assigned_to: fd.get('assigned_to') || null, reason: String(fd.get('reason') || '').trim()}), async () => { await load(); if (selectedId === c.id) await open(c.id); });
-    }
-    await load();
-  }
-  async function renderAudit(panel) {
-    let page = 1, request = 0; const result = h('div', '');
-    panel.append(h('div', 'between', h('h2', '', T('Migration audit', 'ตรวจการย้ายข้อมูล')), btn(T('Refresh audit', 'รีเฟรชผลตรวจ'), load)), note('Source discovery, archived records and operational records are different stages. Counts alone do not establish complete preservation.', 'การตรวจต้นฉบับ การเก็บลงคลัง และข้อมูลที่พร้อมใช้ใน CRM เป็นคนละขั้น ยอดจำนวนอย่างเดียวไม่ยืนยันว่ารักษาข้อมูลครบ'), result);
-    async function load() {
-      const sequence = ++request; result.replaceChildren(loading());
-      try {
-        const data = await call('migration_audit', {page, page_size: 25}); if (!current(result) || sequence !== request) return;
-        const types = Array.isArray(data.per_type) ? data.per_type : Object.entries(data.per_type || {}).map(([object_type, v]) => ({object_type, ...(typeof v === 'object' ? v : {stored: v})}));
-        const files = data.file_status || {};
-        result.replaceChildren(h('div', 'chips', pill(data.complete === true ? T('Reconciliation passed', 'ผ่านการตรวจความครบถ้วน') : T('Not complete', 'ยังไม่ครบ'), data.complete === true ? 'present' : 'held'), pill(T('HubSpot · read-only', 'HubSpot · อ่านอย่างเดียว'))), h('div', 'p2-coverage', ...[['unresolved_edges', 'Unresolved relationships', 'ความสัมพันธ์รอเชื่อม'], ['conflicts', 'Conflicts', 'ข้อมูลรอตรวจ']].map(([key, en, th]) => h('div', 'p2-coverage-card', h('div', 'muted small', T(en, th)), h('div', 'p2-coverage-value', count(typeof data[key] === 'object' ? data[key]?.total : data[key]))))), types.length ? table([['Object type', 'ชนิดข้อมูล'], ['Source observed', 'พบที่ต้นฉบับ'], ['Stored snapshots', 'สำเนาที่เก็บ'], ['Unique source records', 'ต้นฉบับไม่ซ้ำ'], ['Usable history / records', 'ประวัติ / รายการที่แสดงได้'], ['Unlinked history', 'ประวัติรอเชื่อม'], ['Coverage / status', 'ความครอบคลุม / สถานะ']], types.map(row => [titleFor(row.object_type || row.type), count(row.source_count ?? row.expected_count), count(row.raw_snapshots ?? row.stored ?? row.stored_count ?? row.records), count(row.unique_source_ids), count(row.operational_history ?? row.operational ?? row.operational_count ?? row.promoted), count(row.unlinked_history), textValue(row.status || row.coverage || T('Reconciliation pending', 'รอตรวจความครบถ้วน'))])) : empty('No source inventory is available for this run.', 'ยังไม่มีรายการต้นฉบับสำหรับรอบนี้'), section('Original file preservation', 'การเก็บไฟล์ต้นฉบับ', ...Object.entries(files).map(([key, value]) => h('div', 'between activity-item', key, h('strong', '', count(value)))), !Object.keys(files).length ? h('p', 'muted', T('No verified file receipt is reported. A URL alone is not a preserved original.', 'ยังไม่มีผลยืนยันการเก็บไฟล์ การมี URL อย่างเดียวไม่ใช่การเก็บต้นฉบับ')) : null), section('Recent migration runs', 'รอบย้ายข้อมูลล่าสุด', ...(data.recent_runs?.length ? data.recent_runs.map(run => h('div', 'activity-item', h('strong', '', safeLabel(run.id || run.run_id)), h('div', 'muted small', [run.status, when(run.updated_at || run.created_at)].filter(Boolean).join(' · ')))) : [h('p', 'muted', T('No recorded runs.', 'ยังไม่มีรอบที่บันทึก'))])), ...[data.exclusions?.length ? section('Exclusions requiring attention', 'ข้อยกเว้นที่ต้องติดตาม', ...data.exclusions.map(item => h('p', 'p2-status', textValue(item)))) : null].filter(Boolean));
-        if (data.source_count_status) result.append(h('p', 'p2-caption', T('Unknown source totals remain blank. Compare the stored snapshots and distinct IDs with the timestamped source manifest; neither count proves full preservation.', 'ยอดต้นฉบับที่ยังไม่ทราบแสดงเป็นขีด ต้องเทียบสำเนาและรหัสไม่ซ้ำกับบัญชีต้นฉบับที่มีเวลาตรวจ ยอดเหล่านี้อย่างเดียวไม่ยืนยันว่าเก็บครบ')));
-        if (data.monetary_values?.length) result.append(section('Historical values by original currency', 'มูลค่าประวัติแยกตามสกุลเงินเดิม', h('p', 'muted small', T('Source document values are not received payment, revenue or newly booked business.', 'มูลค่าเอกสารต้นฉบับไม่ใช่เงินรับ รายได้ หรือยอดจองใหม่')), table([['Type', 'ชนิด'], ['Currency', 'สกุลเงิน'], ['Records with value', 'รายการที่มีมูลค่า'], ['Original amount', 'ยอดตามต้นฉบับ']], data.monetary_values.map(row => [titleFor(row.object_type), row.currency || T('Unknown', 'ไม่ทราบ'), count(row.records_with_value), textValue(row.amount)]))));
-        if (data.required_gates?.length) result.append(section('Remaining acceptance checks', 'การตรวจรับที่ยังต้องผ่าน', h('ul', '', ...data.required_gates.map(value => h('li', '', textValue(value))))));
-        if (data.total !== undefined || data.has_more !== undefined) result.append(paging({...data, items: types}, p => { page = p; load(); }));
-      } catch (err) { if (current(result) && sequence === request) error(result, err, load); }
     }
     await load();
   }

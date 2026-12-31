@@ -147,7 +147,13 @@
  }
 
  // ---- "Teach me this page" and "Teach me this window": on every page, at any time
- function page(){const p=global.AQLessons.pages[current];if(!p){if(current==='help')return $('aqt-lessons')?.scrollIntoView({behavior:'smooth'});return global.go('help');}closeDrawer();begin({kind:'page',look:true,title:p.t,steps:p.steps,all:p.steps,lesson:p.lesson,guide:p.guide});}
+ // Pressed while the page is still loading: wait for the first place of the tour (at most ten seconds), or there would be nothing to point at. Some pages draw nothing at all until their data are there (four seconds).
+ let waiting=false;
+ async function page(){
+  const p=global.AQLessons.pages[current];if(!p){if(current==='help')return $('aqt-lessons')?.scrollIntoView({behavior:'smooth'});return global.go('help');}if(waiting)return;closeDrawer();
+  const here=current,b=$('v4-help-button'),first=p.steps.find(s=>!s.when||s.when()),t=Date.now(),any=()=>p.steps.some(s=>(!s.when||s.when())&&find(s).length),busy=()=>!(first&&find(first).length)&&(document.querySelector('#view .loading')||!any()&&Date.now()-t<4000);
+  if(busy()){waiting=true;if(b)b.textContent='? '+T('Waiting for the page…','รอหน้าโหลดสักครู่…');try{while(current===here&&busy()&&Date.now()-t<10000)await nap(100);}finally{waiting=false;helpButton();}if(current!==here)return;}
+  begin({kind:'page',look:true,title:p.t,steps:p.steps,all:p.steps,lesson:p.lesson,guide:p.guide});}
  function helpButton(){let b=$('v4-help-button');if(!b){b=btn('',()=>page());b.id='v4-help-button';document.querySelector('.top-actions')?.prepend(b);}b.textContent='? '+T('Teach me this page','สอนหน้านี้');for(const w of document.querySelectorAll('.aqt-win'))w.textContent='? '+T('Teach me','สอนหน้าต่างนี้');if(document.querySelector('.aqt-hello'))hello();}
  function windowButton(d){
   if(!d.open||d.querySelector('.aqt-win'))return;const w=global.AQLessons.windows.find(w=>{try{return w.is(d);}catch{return false;}}),head=d.querySelector('.modal-title');if(!w||!head)return;

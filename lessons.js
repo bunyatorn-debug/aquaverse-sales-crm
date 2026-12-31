@@ -104,6 +104,7 @@
  const headOf=()=>all('.heading',view())[0]||all('.panel,.notice,.error',view())[0]||view(),ADD=['+ Add item','+ เพิ่มรายการ'];
  const pages={
  overview:{t:['Today','งานวันนี้'],lesson:'tasks',guide:'today',steps:[
+  {at:()=>document.querySelector('#aq-boss'),t:['Sales summary','สรุปยอดขาย'],s:['Open deals, sold deals that still visit, new leads and the pipeline. Only managers see this. "No price yet" lists the deals without an amount.','ดีลที่เปิดอยู่ ดีลที่ขายแล้วรอเข้าชม Lead ใหม่ และ Pipeline เห็นเฉพาะหัวหน้าทีม กด "ยังไม่ใส่ราคา" เพื่อดูรายชื่อดีล']},
   {at:()=>all('.sd-tile',view()),t:['The day in numbers','ตัวเลขของวันนี้'],s:['Press a number to jump to its list.','กดช่องไหนก็ไปที่รายการนั้น']},
   {at:()=>document.querySelector('#sd-visits'),t:['Who is coming','ใครจะเข้าชม'],s:['Visits of today and the next days, taken from the visit date of the deals. "Copy the list" is for the team at the park.','ดูจากวันเข้าชมในดีล กด "คัดลอกรายการ" แล้วส่งต่อให้ทีมหน้างานได้เลย']},
   {at:()=>document.querySelector('#sd-due'),t:['What to do today','ต้องติดตามวันนี้'],s:['Finished? Press "Done"; the CRM asks for the next step.','ทำเสร็จกด "ทำแล้ว" ระบบจะถามงานถัดไปต่อเลย']},

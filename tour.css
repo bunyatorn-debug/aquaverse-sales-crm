@@ -118,3 +118,5 @@
 /* a message of the CRM never lies in the way of the place that a lesson marks */
 html.aqt-on .sd-toast{pointer-events:none}
 @media(max-width:640px){html.aqt-on .sd-toast{opacity:.6;bottom:4px}}
+/* while something is being shown, the welcome card waits behind it */
+html.aqt-on .aqt-hello{display:none}

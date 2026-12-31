@@ -6,4 +6,6 @@
 .own-mail-files{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:4px 0 12px}.own-mail-names{flex-basis:100%;display:flex;flex-direction:column;gap:4px}.own-mail-names:empty{display:none}.own-mail-file{overflow-wrap:anywhere}.own-mail-file .link{min-height:32px}
 .own-mail-sum{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:10px 0 12px;overflow-wrap:anywhere}
 .own-mail-crm .modal-actions{margin-top:10px}
+.own-mail-quote{display:flex;flex-wrap:wrap;gap:8px;align-items:center;flex-basis:100%}.own-mail-quote[hidden]{display:none}.own-mail-quote select{width:auto;min-width:0;max-width:100%}
+.own-mail-hint{margin:8px 0 0}
 .own-mail-keys{display:flex;align-items:center;gap:10px;margin:12px 0;font-size:20px;color:#176b63}.own-mail-keys kbd{font:600 20px/1 inherit;background:#fff;border:1px solid #9fb8c2;border-bottom-width:4px;border-radius:8px;padding:10px 16px;color:#143b4a}
