@@ -136,7 +136,7 @@
  // ---- filters in use, by name
  function used(f){
   const p=V4().pipelines().find(x=>String(x.id)===String(f.pipeline_id)),s=p?.stages?.find(x=>String(x.id)===String(f.stage_id)),owner=f.owner==='__unassigned'?T('Unassigned','ยังไม่มอบหมาย'):f.owner?ownerName(f.owner):'';
-  return[...(f.categories||[]).map(x=>V4().groupName(x)),p?.label,s?.label,owner,[f.date_from,f.date_to].filter(Boolean).map(x=>day(x)).join(' – '),f.q?'"'+f.q+'"':'',f.team?T('team','ทีม'):'',f.market].filter(Boolean);
+  return[...(f.categories||[]).map(x=>V4().groupName(x)),p?.label,s?.label,owner,[f.date_from,f.date_to].filter(Boolean).map(x=>day(x)).join(' – '),f.q?'"'+f.q+'"':'',f.team?T('team','ทีม'):'',AQExtras.countryName(f.market)].filter(Boolean);
  }
  const DATES={'Quotation document date':['date of the quotation','วันที่ในใบเสนอราคา'],'Booking visit date':['date of the visit in the booking','วันเข้าชมในการจอง'],'Original activity timestamp, deal close date, otherwise source creation time. Blank dates do not match date filters.':['the original date in HubSpot','วันที่เดิมใน HubSpot'],'Associated local opportunity visit date. Source historical dates are available in Historical Archive.':['visit date of the deal','วันเข้าชมของดีล'],'Most recent visible message timestamp in Asia/Bangkok':['time of the latest message','เวลาของข้อความล่าสุด'],'Activity time':['time of the activity','เวลาที่ทำกิจกรรม']};
  const dates=s=>DATES[s]?T(...DATES[s]):s;

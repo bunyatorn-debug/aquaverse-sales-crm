@@ -5,5 +5,6 @@ window.AQ_CONFIG = Object.freeze({
   "apiUrl": "https://bmwcmfsraixtmjnjzhtz.supabase.co/rest/v1/rpc/aq_crm_gateway",
   "directRpc": true,
   "mailService": "aq-crm-mail",
-  "lineService": "aq-crm-line"
+  "lineService": "aq-crm-line",
+  "lineAi": "aq-crm-line"
 });

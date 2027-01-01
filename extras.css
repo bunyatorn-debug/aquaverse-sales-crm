@@ -1,0 +1,13 @@
+.x-countries{align-items:center;margin-top:8px;padding-left:12px;border-left:3px solid #8fd0cf}
+.x-countries-label{font-size:13px;color:var(--muted,#5b6b78)}
+.x-package{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:8px}.x-package:empty{display:none}
+.x-package-save{min-height:34px;padding:5px 12px;font-size:13px}
+.x-package-done{font-size:13px;color:#1b6b45}
+.x-waiting{display:grid;gap:8px;margin-bottom:12px}.x-waiting-row{gap:10px;flex-wrap:wrap}
+/* The AI suggestion stands open above the field for the answer. */
+.line-panel .line-composer .line-ai{margin:6px 0 8px;padding:9px 11px;border:1px solid #bfe0df;border-radius:10px;background:#f4fbfb}
+.line-panel .line-composer .line-ai .rowgap{margin-top:6px}
+.line-panel .line-composer .line-ai p{margin:4px 0}
+.line-panel .line-composer .line-ai-draft{max-height:132px;overflow:auto}
+/* With a suggestion the conversation is a little lower, so that the sentence is in sight at once. A height chosen with the handle, the portrait view and the full screen stay as they are. */
+#view>.line-panel.line-flexible:not(.line-portrait):not(:fullscreen):has(.line-ai):has(.line-thread-header) .line-history:not(.line-history-manual){height:clamp(180px,25dvh,420px);min-height:0}

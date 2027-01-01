@@ -59,12 +59,11 @@
   function scopeExtras(filters, onChange, page, boot) {
     const allowed = scopeCapabilities(page), box = h('div', 'p2-scope-extra');
     if (allowed.includes('team')) box.append(field('Team', 'ทีม', select([['', T('All permitted teams', 'ทีมที่มีสิทธิ์ทั้งหมด')], ...(config?.teams || []).map(item => [item.id, item.name])], filters.team || '', value => { filters.team = value; onChange(); })));
-    if (allowed.includes('market')) {
+    if (allowed.includes('market') && !(filters.categories || []).includes('agent')) {
       const markets = config?.markets || [];
       if (markets.length) box.append(field('Market', 'ตลาด', select([['', T('All recorded markets', 'ตลาดที่บันทึกทั้งหมด')], ...markets.map(item => typeof item === 'string' ? [item, item] : [item.id || item.value, item.name || item.label || item.value])], filters.market || '', value => { filters.market = value; onChange(); })));
       else {
-        const market = crmInput('scope_market', filters.market || '', 'text'); market.maxLength = 100; market.placeholder = T('Exact recorded market', 'ตลาดตามที่บันทึก');
-        market.addEventListener('change', () => { filters.market = market.value.trim(); onChange(); }); box.append(field('Market', 'ตลาด', market));
+        box.append(field('Country', 'ประเทศ', AQExtras.countrySelect(filters.market, value => { filters.market = value; onChange(); })));
       }
     }
     if (allowed.includes('pipeline_id') && (['overview', 'directory', 'data-management', 'quotes', 'bookings'].includes(page) || (page === 'conversations' && salesConversationTab === 'calls'))) {
@@ -72,7 +71,7 @@
       box.append(field('Pipeline', 'Pipeline', select([['', T('All pipelines', 'ทุก Pipeline')], ...pipelines.map(item => [String(item.id), item.label])], filters.pipeline_id || '', value => { filters.pipeline_id = value; filters.stage_id = ''; onChange(); })));
       if (pipeline && allowed.includes('stage_id')) box.append(field('Stage', 'ขั้นตอน', select([['', T('All stages', 'ทุกขั้นตอน')], ...(pipeline.stages || []).map(item => [String(item.id), item.label])], filters.stage_id || '', value => { filters.stage_id = value; onChange(); })));
     }
-    const names = {owner: T('Owner', 'ผู้ดูแล'), date_from: T('Date', 'วันที่'), date_to: T('Date', 'วันที่'), team: T('Team', 'ทีม'), market: T('Market', 'ตลาด'), pipeline_id: 'Pipeline', stage_id: T('Stage', 'ขั้นตอน')};
+    const names = {owner: T('Owner', 'ผู้ดูแล'), date_from: T('Date', 'วันที่'), date_to: T('Date', 'วันที่'), team: T('Team', 'ทีม'), market: T('Country', 'ประเทศ'), pipeline_id: 'Pipeline', stage_id: T('Stage', 'ขั้นตอน')};
     const inactive = [...new Set(Object.keys(names).filter(key => filters[key] && !allowed.includes(key)).map(key => names[key]))];
     if (inactive.length && page !== 'products') box.append(h('p', 'muted small', T('Not used on this page: ', 'หน้านี้ไม่ได้ใช้ตัวกรอง: ') + inactive.join(', ')));
     return box;
@@ -221,7 +220,7 @@
           const actions = h('div', 'chips', recordButton({...row, entity}));
           if (entity === 'contacts' && enabled('recommendations')) actions.append(btn(T('Review company match', 'ตรวจบริษัทที่ตรงกัน'), () => matchingSuggestions(row.id)));
           if (row.can_edit === true || manager() && row.read_only !== true) actions.append(btn(T('Edit local details', 'แก้ข้อมูลใน CRM'), () => editRecord({...row, entity}, load)));
-          return [check, h('div', '', h('strong', '', row.name || T('No name recorded', 'ไม่มีชื่อในข้อมูลเดิม')), entity === 'contacts' && row.company_name ? h('div', 'muted small', row.company_name) : null, badges(row)), h('div', '', row.email || '—', h('div', 'muted small', row.phone || ''), h('div', 'muted small', row.job_title || '')), h('div', '', row.market || '—', h('div', 'muted small', row.owner_name || (row.owner ? ownerName(row.owner) : ''))), h('span', 'muted small', completeness(row.completeness)), actions];
+          return [check, h('div', '', h('strong', '', row.name || T('No name recorded', 'ไม่มีชื่อในข้อมูลเดิม')), entity === 'contacts' && row.company_name ? h('div', 'muted small', row.company_name) : null, row.market ? h('div', 'muted small', AQExtras.countryName(row.market)) : null, badges(row)), h('div', '', row.email || '—', h('div', 'muted small', row.phone || ''), h('div', 'muted small', row.job_title || '')), h('div', '', row.market || '—', h('div', 'muted small', row.owner_name || (row.owner ? ownerName(row.owner) : ''))), h('span', 'muted small', completeness(row.completeness)), actions];
         });
         result.replaceChildren(filtersNote(data), rows.length ? table([['Select', 'เลือก'], ['Customer', 'ลูกค้า'], ['Contact details', 'ช่องทางติดต่อ'], ['Market / owner', 'ตลาด / ผู้ดูแล'], ['Completeness', 'ความครบถ้วน'], ['Actions', 'จัดการ']], rows) : empty(), paging(data, p => { page = p; load(); }));
       } catch (err) { if (current(result) && sequence === request) error(result, err, load); }
@@ -231,8 +230,8 @@
   function editRecord(row, after) {
     if (!AQV4Workspace.realActionAllowed()) return;
     const allowed = ['name', 'email', 'phone', 'market', ...(row.entity === 'contacts' ? ['job_title'] : [])];
-    const labels = {name: ['Name', 'ชื่อ'], email: ['Email', 'อีเมล'], phone: ['Phone', 'เบอร์โทร'], market: ['Market', 'ตลาด'], job_title: ['Job title', 'ตำแหน่ง']};
-    const controls = allowed.map(key => field(...labels[key], crmInput(key, row[key] || '', key === 'email' ? 'email' : 'text', key === 'name')));
+    const labels = {name: ['Name', 'ชื่อ'], email: ['Email', 'อีเมล'], phone: ['Phone', 'เบอร์โทร'], market: ['Country group', 'กลุ่มประเทศ'], job_title: ['Job title', 'ตำแหน่ง']};
+    const controls = allowed.map(key => field(...labels[key], key === 'market' ? AQExtras.countryInput(row.market) : crmInput(key, row[key] || '', key === 'email' ? 'email' : 'text', key === 'name')));
     controls.push(field('Reason for correction', 'เหตุผลที่แก้ไข', crmInput('reason', '', 'textarea', true)));
     formDialog(T('Update local customer details', 'ปรับข้อมูลลูกค้าใน CRM'), [note('This saves an Aquaverse correction with an audit record. Original source values and verified research are retained.', 'บันทึกการแก้ไขใน Aquaverse พร้อมประวัติ โดยเก็บค่าต้นฉบับและผลค้นคว้าที่ตรวจแล้วไว้'), ...controls], fd => {
       const patch = Object.fromEntries(allowed.map(key => [key, String(fd.get(key) || '').trim()]).filter(([key, value]) => value !== String(row[key] || '').trim()));

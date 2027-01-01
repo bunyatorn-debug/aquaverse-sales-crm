@@ -19,12 +19,12 @@
  // state: null = not known yet, false = not installed, object = ready
  let user='',state=null,failed=false,loading=null,slots=[],memory=new Map();
  const on=()=>!!state&&user===me();
- function use(r){return{items:(r.items||[]).map(([title,list,uses])=>({title,key:low(title),list:list===null?null:Number(list),uses:uses||{},all:Object.values(uses||{}).reduce((a,b)=>a+Number(b),0)})),added:r.added||[],replaced:r.replaced||{}};}
+ function use(r,own=[]){const items=(r.items||[]).map(([title,list,uses])=>({title,key:low(title),list:list===null?null:Number(list),uses:uses||{},all:Object.values(uses||{}).reduce((a,b)=>a+Number(b),0)})),have=new Set(items.map(i=>i.key));return{items:[...items,...own.map(AQExtras.item).filter(i=>!have.has(i.key))],added:r.added||[],replaced:r.replaced||{}};}
  function start(force=false){
   const who=me();if(!who||typeof AQAuth.tools!=='function'){state=false;return Promise.resolve(false);}
   if(who!==user){user=who;state=null;failed=false;loading=null;memory=new Map();}
   if(!force&&(state!==null||loading))return loading||Promise.resolve(state);
-  const run=loading=AQAuth.tools('ready').then(r=>{if(who!==me())return null;state=use(r);failed=false;},e=>{if(who!==me())return null;if(e.notInstalled)state=false;else failed=true;}).then(()=>{if(loading===run)loading=null;fill();if(on())tidy();return state;});
+  const run=loading=Promise.all([AQAuth.tools('ready'),AQExtras.packages()]).then(([r,own])=>{if(who!==me())return null;state=use(r,own);failed=false;},e=>{if(who!==me())return null;if(e.notInstalled)state=false;else failed=true;}).then(()=>{if(loading===run)loading=null;fill();if(on())tidy();return state;});
   return run;
  }
  // A place on the page that is drawn now and again as soon as the answer is there. early: what to show until then.
@@ -50,7 +50,7 @@
   const words=low(text).split(' ').filter(Boolean),fits=t=>{const k=low(t);return words.every(w=>k.includes(w));},seen=new Set(),out=[];
   const add=x=>{const k=low(x.title);if(!seen.has(k)&&fits(x.title)){seen.add(k);out.push(x);}};
   for(const i of mem?.items||[])add({title:i.title,mine:i});
-  for(const i of[...state.items].sort((a,b)=>Number(b.uses[pipe]||0)-Number(a.uses[pipe]||0)||b.all-a.all||a.title.localeCompare(b.title)))add({title:i.title,list:i.list});
+  for(const i of[...state.items].sort((a,b)=>Number(b.uses[pipe]||0)-Number(a.uses[pipe]||0)||b.all-a.all||a.title.localeCompare(b.title)))add({title:i.title,list:i.list,saved:i.saved});
   for(const t of state.added)add({title:t});
   return out;
  }
@@ -69,7 +69,7 @@
   function choose(x){const swap=item0&&item0!==low(x.title);item0=low(x.title);name.value=x.title;const p=x.mine?.rate;if(p!==undefined&&p!==null)set(p);else if(swap||from!==''&&rate.value===from)set('');else draw();tell(name);hide();const qty=row.querySelector('[name=qty]'),next=[qty,rate].find(e=>e&&!e.value)||qty||rate;next.focus();next.select();}
   function show(all=false){
    if(!on())return;const m=mem(),list=suggest(all?'':name.value,m,pipe()).slice(0,8);if(!list.length||list.length===1&&low(list[0].title)===low(name.value))return hide();
-   rows=list;active=-1;box.replaceChildren(...list.map((x,i)=>{const b=h('button','st-item',h('span','st-item-name',x.title),h('span','muted small',x.mine?crmMoney(x.mine.rate)+' · '+T('offered ','เสนอเมื่อ ')+short(x.mine.at):x.list!==null&&x.list!==undefined?T('list price ','ราคาตั้ง ')+crmMoney(x.list):''));b.type='button';b.tabIndex=-1;b.id=id+'-'+i;b.setAttribute('role','option');b.setAttribute('aria-selected','false');
+   rows=list;active=-1;box.replaceChildren(...list.map((x,i)=>{const b=h('button','st-item',h('span','st-item-name',x.title),h('span','muted small',x.mine?crmMoney(x.mine.rate)+' · '+T('offered ','เสนอเมื่อ ')+short(x.mine.at):x.list!==null&&x.list!==undefined?(x.saved?T('saved by the team ','ทีมบันทึกไว้ '):T('list price ','ราคาตั้ง '))+crmMoney(x.list):x.saved?T('saved by the team','ทีมบันทึกไว้'):''));b.type='button';b.tabIndex=-1;b.id=id+'-'+i;b.setAttribute('role','option');b.setAttribute('aria-selected','false');
     b.addEventListener('mousedown',e=>e.preventDefault());b.addEventListener('click',()=>choose(x));return b;}));
    box.style.top=(name.getBoundingClientRect().bottom-row.getBoundingClientRect().top+3)+'px';box.hidden=false;box.scrollTop=0;name.setAttribute('aria-expanded','true');room();
   }
@@ -83,13 +83,14 @@
   function draw(){
    const m=mem(),mine=m?.by?.get(low(name.value)),item=known(name.value),now=rate.value===''?null:Number(rate.value),chip=(v,label)=>{const b=h('button','st-price',label);b.type='button';b.classList.toggle('active',now===Number(v));b.setAttribute('aria-pressed',String(now===Number(v)));b.addEventListener('click',()=>set(v));return b;};
    const had=mine?[{rate:mine.rate,at:mine.at},...(mine.others||[])]:[],list=!had.length&&item?.list!=null?item.list:null;
-   const parts=[...had.map(x=>chip(x.rate,crmMoney(x.rate)+' · '+short(x.at))),list===null?null:chip(list,T('list price ','ราคาตั้ง ')+crmMoney(list))].filter(Boolean),only=had.length===1?Number(had[0].rate):list;
+   const parts=[...had.map(x=>chip(x.rate,crmMoney(x.rate)+' · '+short(x.at))),list===null?null:chip(list,(item.saved?T('saved by the team ','ทีมบันทึกไว้ '):T('list price ','ราคาตั้ง '))+crmMoney(list))].filter(Boolean),only=had.length===1?Number(had[0].rate):list;
    prices.replaceChildren(...(!parts.length||parts.length===1&&now===only?[]:[h('span','muted small',had.length?T('Offered to this customer before (before discount): ','ราคาที่เคยเสนอรายนี้ (ก่อนส่วนลด): '):T('Not offered to this customer yet: ','ยังไม่เคยเสนอรายการนี้ให้ลูกค้ารายนี้: ')),...parts]));
   }
   name.addEventListener('focus',()=>show(!!known(name.value)||!!mem()?.by?.has(low(name.value))||!name.value));name.addEventListener('input',()=>{if(document.activeElement===name)show();draw();});
   name.addEventListener('blur',()=>setTimeout(hide,120));
   name.addEventListener('keydown',e=>{if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();if(box.hidden)show(true);if(!box.hidden)point(active+(e.key==='ArrowDown'?1:-1));}else if(e.key==='Enter'&&!box.hidden){e.preventDefault();choose(rows[Math.max(active,0)]);}else if(e.key==='Escape'&&!box.hidden){e.preventDefault();e.stopPropagation();hide();}});
-  rate.addEventListener('input',draw);row.stDraw=draw;draw();
+  const offer=AQExtras.offer(row,{known,items:()=>state.items,redraw:draw});name.addEventListener('input',offer);name.addEventListener('blur',offer);rate.addEventListener('input',offer);
+  rate.addEventListener('input',draw);row.stDraw=()=>{draw();offer();};draw();
  }
  // The full quotation form: same help on every line that does not come from the approved price list.
  function formLine(row,{lead=()=>'',pipe=()=>''}={}){start().then(()=>{if(!on())return;let m=null,at='';const load=()=>{const k=lead();if(!k||k===at)return;at=k;m=null;customer({lead:k}).then(r=>{if(at===k){m=r;row.stDraw?.();}},()=>{});};bind(row,{mem:()=>{load();return m;},pipe:()=>pipe()||DAY().homePipeline()});});}
