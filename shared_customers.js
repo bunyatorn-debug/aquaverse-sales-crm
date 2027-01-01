@@ -7,11 +7,11 @@
  function apply(state){sharing=state?.sharing||null;}
  const isMember=(id,user)=>!!by(id)?.members.some(m=>m.id===user);
  // A co-caretaker works on own deals; only the primary salesperson or a manager edits the customer page.
- const viewer=id=>!manager()&&isMember(id,me());
- const quoteLocked=q=>(sharing?.read_only_quotes||[]).includes(q.id);
- const quoteOwner=q=>sharing?.record_owners?.[q.id]||ownerName(q.created_by);
+ const viewer=id=>AQTeam.locked(id)||!manager()&&isMember(id,me());
+ const quoteLocked=q=>AQTeam.lockedQuote(q)||(sharing?.read_only_quotes||[]).includes(q.id);
+ const quoteOwner=q=>AQTeam.quoteOwner(q)||sharing?.record_owners?.[q.id]||ownerName(q.created_by);
  const personName=k=>{for(const s of sharing?.customers||[]){if(s.owner===k)return s.owner_name;const m=s.members.find(x=>x.id===k);if(m)return m.name;}return'';};
- const viewOnly=name=>pill(T('Handled by ','ดูแลโดย ')+name+T(' · view only',' · ดูได้อย่างเดียว'),'held');
+ const viewOnly=name=>pill((!name||name===T('Unassigned','ยังไม่มอบหมาย')?T('No salesperson yet','ยังไม่มีผู้ดูแล'):T('Handled by ','ดูแลโดย ')+name)+T(' · view only',' · ดูได้อย่างเดียว'),'held');
  function dealOwners(id,current=''){const lead=crmLead(id),s=by(id),rows=[[lead?.owner||'',ownerName(lead?.owner)],...(s?.members||[]).map(m=>[m.id,m.name])];if(!manager()&&s)return rows.filter(r=>r[0]===(current||me()));if(current&&!rows.some(r=>r[0]===current))rows.push([current,ownerName(current)]);return rows;}
  const dealOwner=(id,current='')=>current||(viewer(id)?me():crmLead(id)?.owner||'');
  function casePanel(l){

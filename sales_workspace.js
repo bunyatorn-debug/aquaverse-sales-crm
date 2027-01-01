@@ -11,7 +11,7 @@ let salesFunnelPeriod='all',salesConversationTab='email';
  const tx=(x)=>T(...x);
  function apply(s){salesRuntime=s.sales_v2||null;salesActivities=s.sales_activities||[];salesProgress=s.sales_progress||[];salesActivityTotal=s.sales_activity_total||0;salesEmail=s.email||{mailboxes:[],items:[],capabilities:{}};}
  function activity(id,channel='Phone',seed={}){
-  if(!enabled('activities')){crmMessage(id);return;}
+  if(AQTeam.stop(id))return;if(!enabled('activities')){crmMessage(id);return;}
   if(crmNeedLead(id))return;
   const lead=crmLead(id)||crmDemo.leads[0];
   const pick=crmPickLead(lead.id,!!id),date=crmInput('happened_at',localTime(),'datetime-local',true);
@@ -30,7 +30,7 @@ let salesFunnelPeriod='all',salesConversationTab='email';
  }
  function activityCard(a){
   const actions=h('div','chips rowgap');
-  if(!a.voided_at&&(session.role==='manager'||a.created_by===session.username))actions.append(btn(T('Correct this entry','ยกเลิกบันทึกที่ลงผิด'),()=>{
+  if(!a.voided_at&&!AQTeam.locked(a.lead)&&(session.role==='manager'||a.created_by===session.username))actions.append(btn(T('Correct this entry','ยกเลิกบันทึกที่ลงผิด'),()=>{
    const reason=prompt(T('Why should this entry be excluded? The audit record will be retained.','เหตุผลที่ยกเลิกบันทึกนี้ (ยังเก็บประวัติการแก้ไขไว้)'));if(!reason?.trim())return;
    commitAction({op:'sales_activity_void',id:a.id,lead:a.lead,version:a.version,reason:reason.trim()}).then(()=>{render();if(crmCaseId)crmOpenCase(crmCaseId)}).catch(e=>alert(e.message));
   },'btn small'));
@@ -49,8 +49,8 @@ let salesFunnelPeriod='all',salesConversationTab='email';
   return link;
  }
  function activitySection(id){
-  const rows=salesActivities.filter(a=>(!id||a.lead===id)&&crmVisible().some(l=>l.id===a.lead));
-  return section('Calls & sales activities','การโทรและกิจกรรมฝ่ายขาย',h('div','chips rowgap',id?callLink(id):null,btn(T('+ Log call','+ บันทึกโทรศัพท์'),()=>activity(id,'Phone'),'btn primary'),btn(T('+ Log email / activity','+ บันทึกอีเมล / กิจกรรม'),()=>activity(id,'Email'))),...rows.map(activityCard),!rows.length?h('p','muted small',T('No recorded activities yet.','ยังไม่มีกิจกรรมที่บันทึก')):null,salesActivityTotal>1000?h('p','muted small',T('Latest 1,000 activity entries are shown. Funnel uses all eligible records.','แสดงบันทึกล่าสุด 1,000 รายการ ส่วน Funnel ใช้ข้อมูลที่เข้าเกณฑ์ทั้งหมด')):null);
+  const rows=salesActivities.filter(a=>(!id||a.lead===id)&&(AQTeam.locked(id)||crmVisible().some(l=>l.id===a.lead)));
+  return section('Calls & sales activities','การโทรและกิจกรรมฝ่ายขาย',AQTeam.locked(id)?null:h('div','chips rowgap',id?callLink(id):null,btn(T('+ Log call','+ บันทึกโทรศัพท์'),()=>activity(id,'Phone'),'btn primary'),btn(T('+ Log email / activity','+ บันทึกอีเมล / กิจกรรม'),()=>activity(id,'Email'))),...rows.map(activityCard),!rows.length?h('p','muted small',T('No recorded activities yet.','ยังไม่มีกิจกรรมที่บันทึก')):null,AQTeam.count('activities',salesActivityTotal)>1000?h('p','muted small',T('Latest 1,000 activity entries are shown. Funnel uses all eligible records.','แสดงบันทึกล่าสุด 1,000 รายการ ส่วน Funnel ใช้ข้อมูลที่เข้าเกณฑ์ทั้งหมด')):null);
  }
  function progressFromLegacy(){
   const map=new Map();const row=id=>{if(!map.has(id))map.set(id,{lead:id});return map.get(id)};
@@ -142,10 +142,10 @@ let salesFunnelPeriod='all',salesConversationTab='email';
  function emailPanel(id,scopedEmail=null){
   const mail=scopedEmail||salesEmail,mailboxes=mail.mailboxes||[];
   // Customer 360 supplies its own authorized, exact case scope from the server.
-  const rows=(mail.items||[]).filter(x=>scopedEmail||((!id||x.lead===id)&&crmVisible().some(l=>l.id===x.lead)));
+  const rows=(mail.items||[]).filter(x=>scopedEmail||((!id||x.lead===id)&&(AQTeam.locked(id)||crmVisible().some(l=>l.id===x.lead))));
   const labels={queued:['Queued','รอส่ง'],dispatching:['Sending / awaiting result','กำลังส่ง / รอผล'],accepted:['Accepted by provider','ผู้ให้บริการรับคำขอส่งแล้ว'],rejected:['Rejected','ส่งไม่สำเร็จ'],unknown:['Result not known: look in Gmail Sent or ask the recipient before sending again','ยังไม่ทราบผล ดูในกล่องส่งแล้วของ Gmail หรือถามผู้รับก่อนส่งซ้ำ'],cancelled:['Cancelled','ยกเลิกแล้ว']};
   const deliveryLabels={pending:['Delivery pending','รอผลการส่งถึง'],delivered:['Delivered','ส่งถึงแล้ว'],soft_bounce:['Temporary delivery failure','ส่งไม่ถึงชั่วคราว'],hard_bounce:['Bounced','ส่งไม่ถึง'],bounced:['Bounced','ส่งไม่ถึง'],blocked:['Blocked by provider','ผู้ให้บริการระงับการส่ง'],spam:['Spam complaint','มีรายงานสแปม'],unsubscribed:['Unsubscribed','ยกเลิกรับอีเมล'],deferred:['Delivery delayed','การส่งถึงล่าช้า']};
-  const panel=section(scopedEmail?'Email engagement':'Email',scopedEmail?'ประวัติอีเมลและการตอบสนอง':'อีเมล',scopedEmail?h('p','muted small',T('Email events linked to this customer’s authorized sales cases.','เหตุการณ์อีเมลที่เชื่อมกับงานขายของลูกค้าที่คุณมีสิทธิ์ดู')):h('div','chips rowgap',btn(T('+ Compose email','+ เขียนอีเมล'),()=>emailComposer(id),'btn primary'),btn(T('Refresh status','รีเฟรชสถานะ'),()=>refreshState(true))));
+  const panel=section(scopedEmail?'Email engagement':'Email',scopedEmail?'ประวัติอีเมลและการตอบสนอง':'อีเมล',scopedEmail?h('p','muted small',T('Email events linked to this customer’s authorized sales cases.','เหตุการณ์อีเมลที่เชื่อมกับงานขายของลูกค้าที่คุณมีสิทธิ์ดู')):h('div','chips rowgap',AQTeam.locked(id)?null:btn(T('+ Compose email','+ เขียนอีเมล'),()=>emailComposer(id),'btn primary'),btn(T('Refresh status','รีเฟรชสถานะ'),()=>refreshState(true))));
   if(!scopedEmail&&!mailboxes.length)panel.append(h('p','muted small',T('Email connection is pending. Open a draft in your company mailbox and record the completed email in this case.','กำลังรอเชื่อมอีเมล เปิดร่างในกล่องอีเมลบริษัทแล้วบันทึกการส่งที่เสร็จแล้วในงานขายนี้')));
   for(const m of mailboxes){const notice=replyReceivingNotice(m);if(notice)panel.append(notice);}
   if(mailboxes.some(m=>m.provider==='brevo'))panel.append(h('p','muted small',T('Provider acceptance, delivery, open signals and click signals are separate events.','การรับคำขอ การส่งถึง สัญญาณเปิด และสัญญาณคลิกเป็นคนละเหตุการณ์')));
@@ -154,13 +154,13 @@ let salesFunnelPeriod='all',salesConversationTab='email';
    if(e.replied_at)flags.append(pill(T('Reply received','ได้รับคำตอบแล้ว'),'present'));
    if(e.first_open_at)flags.append(pill(T('Open signal','สัญญาณเปิดเมล')));
    if(e.first_click_at)flags.append(pill(T('Click signal','สัญญาณคลิก')));
-   const actions=h('div','chips rowgap');if(!scopedEmail&&state==='queued')actions.append(btn(T('Cancel queued email','ยกเลิกอีเมลที่รอส่ง'),async()=>{try{await commitAction({op:'email_cancel',id:e.id,lead:e.lead});render();if(crmCaseId)crmOpenCase(crmCaseId)}catch(error){alert(error.message)}}));
-   if(!scopedEmail&&e.replied_at)actions.append(btn(T('Record sales result','บันทึกผลการขาย'),()=>activity(e.lead,'Email',{direction:'Inbound',outcome:'response',text:e.latest_reply_snippet||''})));
+   const actions=h('div','chips rowgap');if(!scopedEmail&&state==='queued'&&!AQTeam.locked(e.lead))actions.append(btn(T('Cancel queued email','ยกเลิกอีเมลที่รอส่ง'),async()=>{try{await commitAction({op:'email_cancel',id:e.id,lead:e.lead});render();if(crmCaseId)crmOpenCase(crmCaseId)}catch(error){alert(error.message)}}));
+   if(!scopedEmail&&e.replied_at&&!AQTeam.locked(e.lead))actions.append(btn(T('Record sales result','บันทึกผลการขาย'),()=>activity(e.lead,'Email',{direction:'Inbound',outcome:'response',text:e.latest_reply_snippet||''})));
    if(!scopedEmail&&crmCaseId!==e.lead)actions.append(btn(T('Open customer','เปิดลูกค้า'),()=>crmOpenCase(e.lead)));
    panel.append(h('article','activity-item',h('strong','',e.subject||T('Email','อีเมล')),h('div','muted small',(scopedEmail?(e.case_name||T('Sales case','งานขาย')):crmName(e.lead))+' · '+(e.to_email||e.to||'')+' · '+when(e.accepted_at||e.created_at)),flags,e.latest_reply_snippet?h('p','message-text',e.latest_reply_snippet):null,h('details','rowgap',h('summary','',T('Message and tracking details','ข้อความและรายละเอียดติดตาม')),h('p','message-text',e.body_text||e.text||''),e.provider?h('p','muted small',T('Provider: ','ผู้ให้บริการ: ')+e.provider):null,e.provider_message_id?h('p','muted small',T('Provider reference: ','เลขอ้างอิงผู้ให้บริการ: ')+e.provider_message_id):null,e.reply_to?h('p','muted small',T('Reply-To: ','ตอบกลับถึง: ')+e.reply_to):null,h('p','muted small',T('Queued: ','เข้าคิว: ')+when(e.created_at)),h('p','muted small',T('Provider accepted: ','ผู้ให้บริการรับคำขอ: ')+when(e.accepted_at)),h('p','muted small',T('Delivered: ','ส่งถึง: ')+when(e.delivered_at)),h('p','muted small',T('Bounced: ','ส่งไม่ถึง: ')+when(e.bounced_at)),h('p','muted small',T('Delivery last checked: ','ตรวจผลการส่งถึงล่าสุด: ')+when(e.last_checked_at)),h('p','muted small',T('Open signal: ','สัญญาณเปิด: ')+when(e.first_open_at)),h('p','muted small',T('Click signal: ','สัญญาณคลิก: ')+when(e.first_click_at)),h('p','muted small',T('Reply: ','ตอบกลับ: ')+when(e.replied_at)),h('p','muted small',T('Responsible salesperson: ','เซลล์ผู้ดูแล: ')+ownerName(caseInfo.owner)),h('p','muted small',T('Next follow-up: ','ติดตามครั้งถัดไป: ')+(caseInfo.followup||'—')),caseInfo.next_action||caseInfo.next?h('p','muted small',T('Next action: ','งานถัดไป: ')+(caseInfo.next_action||caseInfo.next)):null,h('p','muted small',T('Open and click signals can come from privacy services or security scans. They do not confirm a human response.','สัญญาณเปิดและคลิกอาจมาจากระบบความเป็นส่วนตัวหรือการสแกนความปลอดภัย จึงไม่ยืนยันว่าลูกค้าตอบกลับ'))),actions));
   }
   if(!rows.length)panel.append(h('p','muted small',T('No emails sent through CRM yet. Manual email records appear in sales activities.','ยังไม่มีอีเมลที่ส่งผ่าน CRM บันทึกการส่งเองแสดงในกิจกรรมฝ่ายขาย')));
-  if(mail.total>(mail.limit||200))panel.append(h('p','muted small',T('Showing the latest ','แสดงอีเมลล่าสุด ')+n(mail.limit||200)+T(' of ',' จาก ')+n(mail.total)+T(' emails in this authorized scope.',' ฉบับในขอบเขตที่มีสิทธิ์ดู')));
+  const mailTotal=scopedEmail?mail.total:AQTeam.count('email',mail.total);if(mailTotal>(mail.limit||200))panel.append(h('p','muted small',T('Showing the latest ','แสดงอีเมลล่าสุด ')+n(mail.limit||200)+T(' of ',' จาก ')+n(mailTotal)+T(' emails in this authorized scope.',' ฉบับในขอบเขตที่มีสิทธิ์ดู')));
   return panel;
  }
  function customerEmailPanel(email){

@@ -36,7 +36,7 @@
   if(session?.role!=='sales'||found||crmDemo.leads.length)return '';
   const box=h('section','panel aq-none',h('h2','',T('No customers are in your name yet','ยังไม่มีลูกค้าอยู่ในชื่อของคุณ')),
    h('p','',T('This page shows only the customers you look after. It is empty because nobody has put a customer in your name yet. No data is missing.','หน้านี้แสดงเฉพาะลูกค้าที่คุณดูแล ที่ว่างอยู่เพราะยังไม่มีใครใส่ลูกค้าไว้ในชื่อคุณ ข้อมูลไม่ได้หาย')),
-   h('p','muted',T('Tell your manager which customers you look after, or who prepares the quotations for you. For a new customer, find the company and create a deal.','แจ้งหัวหน้าทีมว่าคุณดูแลลูกค้ารายไหน หรือใครเป็นคนออกใบเสนอราคาให้คุณ ถ้าเป็นลูกค้าใหม่ ให้ค้นหาบริษัทแล้วสร้างดีลได้เลย')),
+   AQTeam.on()?h('p','',T('Press "Whole team" above to see the work of your colleagues.','กด "ทั้งทีม" ด้านบนเพื่อดูงานของเพื่อนร่วมทีม')):null,h('p','muted',T('Tell your manager which customers you look after, or who prepares the quotations for you. For a new customer, find the company and create a deal.','แจ้งหัวหน้าทีมว่าคุณดูแลลูกค้ารายไหน หรือใครเป็นคนออกใบเสนอราคาให้คุณ ถ้าเป็นลูกค้าใหม่ ให้ค้นหาบริษัทแล้วสร้างดีลได้เลย')),
    btn(T('Find a customer','ค้นหาลูกค้า'),()=>go('directory')));box.setAttribute('role','status');return box;
  }
  global.AQBoss={panel,none};

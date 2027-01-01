@@ -631,9 +631,9 @@
           if (filters.date_from > filters.date_to) { result.replaceChildren(empty('The selected calendar month is outside your date filter.', 'เดือนที่เลือกอยู่นอกช่วงวันที่กรอง')); return; }
         }
         const [data, visits] = await Promise.all([call('scoped_records', {module, filters, page, page_size: module === 'quotes' ? 50 : 25}), prefix ? AQTrue.visits(filters).catch(() => ({})) : {}]); if (!current(result) || sequence !== request) return;
-        for (const item of data.customer_cases || []) { const existing = crmLead(item.id); if (existing) Object.assign(existing, item); else crmDemo.leads.push(item); }
+        for (const item of data.customer_cases || []) { const existing = crmLead(item.id); if (existing) Object.assign(existing, item); else AQTeam.add('leads', item); }
         const rows = data.items || [];
-        if (module === 'quotes') AQSalesTools.newestFirst(rows); if (Array.isArray(crmDemo[module])) for (const row of rows) { const existing = crmDemo[module].find(x => x.id === row.id); if (existing) Object.assign(existing, row); else crmDemo[module].push(row); }
+        if (module === 'quotes') AQSalesTools.newestFirst(rows); if (Array.isArray(crmDemo[module])) for (const row of rows) { const existing = AQTeam.find(module, row.id); if (existing) Object.assign(existing, row); else AQTeam.add(module, row); }
         result.replaceChildren(module === 'activities' ? h('p', 'p2-caption', T('Date filter: when the activity took place, in Bangkok time. Results include permitted, active records; corrected entries remain in the audit history.', 'วันที่ที่ใช้กรอง: เวลาที่ทำกิจกรรมตามเวลากรุงเทพฯ แสดงรายการปัจจุบันตามสิทธิ์ บันทึกที่ยกเลิกยังเก็บในประวัติการตรวจ')) : filtersNote(data));
         if (module === 'bookings' && mode === 'calendar') {
           const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], th = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'];
@@ -642,7 +642,7 @@
           for (let i = 0; i < start; i++) grid.append(h('div', 'calendar-day blank'));
           for (let day = 1; day <= monthLength; day++) {
             const date = prefix + '-' + String(day).padStart(2, '0');
-            grid.append(h('div', 'calendar-day' + (date === crmToday() ? ' today' : ''), h('strong', '', day), ...rows.filter(row => row.date === date && row.status !== 'Cancelled').map(row => btn([row.time, crmName(row.lead)].filter(Boolean).join(' '), () => crmBooking(row.lead, row), 'calendar-event')), ...AQTrue.visitsOf(visits[date])));
+            grid.append(h('div', 'calendar-day' + (date === crmToday() ? ' today' : ''), h('strong', '', day), ...rows.filter(row => row.date === date && row.status !== 'Cancelled').map(row => btn([row.time, crmName(row.lead)].filter(Boolean).join(' '), () => AQTeam.locked(row.lead) ? crmOpenCase(row.lead) : crmBooking(row.lead, row), 'calendar-event')), ...AQTrue.visitsOf(visits[date])));
           }
           result.append(h('p', 'p2-caption', T('Dashed: visit date written in a deal, not a confirmed booking. Solid: booking made in this CRM.', 'กรอบเส้นประ = วันเข้าชมที่กรอกในดีล ยังไม่ใช่การจองที่ยืนยันแล้ว · กรอบทึบ = การจองที่ทำใน CRM') + (Number(data.pages) > 1 ? T(' More bookings of this month are on the next page.', ' · การจองของเดือนนี้ยังมีต่อในหน้าถัดไป') : '')), grid);
         }
@@ -861,7 +861,7 @@
         if (!c.historical && !c.read_only) {
           if (supports('status', true)) actions.append(btn(T(c.status === 'closed' ? 'Reopen conversation' : 'Close conversation', c.status === 'closed' ? 'เปิดการสนทนาอีกครั้ง' : 'ปิดการสนทนา'), () => update({status: c.status === 'closed' ? 'open' : 'closed'}, message)));
           if (manager() && supports('assign', true)) actions.append(btn(T('Assign conversation', 'มอบหมายการสนทนา'), () => assign(c)));
-          if (c.lead && c.channel?.toLowerCase() === 'email') actions.append(btn(T('Compose email', 'เขียนอีเมล'), () => AQSalesWorkspace.emailComposer(c.lead)));
+          if (c.lead && !AQTeam.locked(c.lead) && c.channel?.toLowerCase() === 'email') actions.append(btn(T('Compose email', 'เขียนอีเมล'), () => AQSalesWorkspace.emailComposer(c.lead)));
         }
         if (supports('note', true)) actions.append(btn(T('Add internal note', 'เพิ่มบันทึกภายใน'), () => formDialog(T('Internal conversation note', 'บันทึกภายในการสนทนา'), [note('This note is stored in Aquaverse and is not sent to the customer.', 'บันทึกนี้เก็บใน Aquaverse และไม่ส่งให้ลูกค้า'), field('Note', 'บันทึก', crmInput('text', '', 'textarea', true))], fd => ({action: 'inbox_note', id: c.id, text: String(fd.get('text') || '').trim()}), () => open(c.id, messagePage))));
         if (supports('open_legacy', false)) actions.append(btn(T('Open in LINE workspace', 'เปิดในหน้าสนทนา LINE'), () => openLegacyLine(c), 'btn primary'));
