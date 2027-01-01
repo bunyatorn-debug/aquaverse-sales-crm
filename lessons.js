@@ -214,5 +214,5 @@
   {at:()=>panel(['Deals','ดีล'],open()),t:['Deals','ดีล'],s:['What is running now with this customer.','งานขายที่กำลังทำกับลูกค้ารายนี้']},
   {at:()=>panel(['Preserved customer history','Customer history','Archived customer history','ประวัติลูกค้าที่เก็บไว้'],open()),t:['Old history','ประวัติเดิม'],s:['Records from HubSpot. Press "Read history" to open one.','รายการจาก HubSpot กด "อ่านประวัติ" เพื่อเปิดอ่าน']}]}
  ];
- global.AQLessons={list,groups:[[['Start here','เริ่มที่นี่'],['screen','find']],[['Every day','งานขายประจำวัน'],['deal','stage','tasks']],[['Quotations','ใบเสนอราคา'],['quote','issue','quick']],[['With the customer','คุยกับลูกค้า'],['mail','files']]],pages,windows,guide:'guide/guide_data.js?v=4.3.2',use:{open,drawer,view,here,all,press,field,menu,panel,row,save,words,until}};
+ global.AQLessons={list,groups:[[['Start here','เริ่มที่นี่'],['screen','find']],[['Every day','งานขายประจำวัน'],['deal','stage','tasks']],[['Quotations','ใบเสนอราคา'],['quote','issue','quick']],[['With the customer','คุยกับลูกค้า'],['mail','files']]],pages,windows,guide:'guide/guide_data.js?v=4.4.1',use:{open,drawer,view,here,all,press,field,menu,panel,row,save,words,until}};
 })(window);
