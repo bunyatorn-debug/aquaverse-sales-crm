@@ -128,7 +128,7 @@
 
  // ---- the booking calendar also shows the visits written in deals
  async function visits(filters){const by={};for(const d of (await every(filters)).items)if(d.visit_date&&d.stage_type!=='lost')(by[d.visit_date]??=[]).push(d);return by;}
- function visitsOf(rows){if(!rows?.length)return[];const one=d=>btn([d.name.split(' - ')[0].slice(0,28),guests(d)].filter(Boolean).join(' · '),()=>V4().openDeal(d.id),'calendar-event td-visit'),box=h('div',''),show=k=>box.replaceChildren(...rows.slice(0,k).map(one),rows.length>k?btn('+'+n(rows.length-k)+' '+T('more','กรุ๊ป'),()=>show(rows.length),'link-button small'):'');show(3);return[box];}
+ function visitsOf(rows){if(!rows?.length)return[];const one=d=>{const cut=x=>[x.split(' - ')[0].slice(0,28),guests(d)].filter(Boolean).join(' · '),b=btn(cut(d.name),()=>V4().openDeal(d.id),'calendar-event td-visit');AQEnglish.when(d.name,x=>{b.textContent=cut(x);});return b;},box=h('div',''),show=k=>box.replaceChildren(...rows.slice(0,k).map(one),rows.length>k?btn('+'+n(rows.length-k)+' '+T('more','กรุ๊ป'),()=>show(rows.length),'link-button small'):'');show(3);return[box];}
 
  // ---- who moved a deal: a load from HubSpot is not a person's work
  const changed=x=>{const t=String(x.changed_at||x.created_at||'');return[moment(t),AS_OF.loads.some(k=>t.startsWith(k))?T('brought over from HubSpot','ย้ายมาจาก HubSpot'):x.changed_by_name||ownerName(x.changed_by||x.actor_id)].filter(Boolean).join(' · ');};

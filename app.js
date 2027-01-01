@@ -20,8 +20,8 @@ function nav(){
  setText('workspace',T('WORKSPACE','พื้นที่ทำงาน'));setText('sideText',T('Private CRM · Authenticated server','CRM ภายใน · เชื่อม Server ผ่าน Login'));
  $('nav').replaceChildren(...primaryKeys.map(item).filter(Boolean).map(x=>button(x)),h('div','nav-section',T('Library & workspace','คลังข้อมูลและการตั้งค่า')),...secondaryKeys.map(item).filter(Boolean).map(x=>button(x,true)));
  setText('crumb',T(...item(current).slice(2)));$('th').classList.toggle('active',lang==='th');$('en').classList.toggle('active',lang==='en');document.documentElement.lang=lang;
- setText('foot',T('Columbia Pictures Aquaverse · Cloud V4.3.4 · Sales workspace','Columbia Pictures Aquaverse · Cloud V4.3.4 · พื้นที่งานฝ่ายขาย'));
- setText('backend',summary?T('CLOUD V4.3.4 · CONNECTED','CLOUD V4.3.4 · เชื่อมแล้ว'):T('Connecting…','กำลังเชื่อมระบบ…'));
+ setText('foot',T('Columbia Pictures Aquaverse · Cloud V4.3.5 · Sales workspace','Columbia Pictures Aquaverse · Cloud V4.3.5 · พื้นที่งานฝ่ายขาย'));
+ setText('backend',summary?T('CLOUD V4.3.5 · CONNECTED','CLOUD V4.3.5 · เชื่อมแล้ว'):T('Connecting…','กำลังเชื่อมระบบ…'));
 }
 const READS=['directory','company','contact','overview'];
 async function api(path,b={}){for(let turn=0;;turn++)try{return await AQAuth.call(path,AQV4Workspace.requestBody(path,b))}catch(e){if(session&&!AQAuth.isSignedIn())location.reload();if(turn||!READS.includes(path)||!(e.retryable||/HTTP 5\d\d/.test(e.message)))throw e;await new Promise(r=>setTimeout(r,600));}}

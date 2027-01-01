@@ -161,9 +161,9 @@ const AQAuth = (() => {
     return data;
   }
   // Sales tools (prices per customer, corrections, deposit, files of a deal): one database function. Not installed: the page hides these parts.
-  async function tools(action,body={}){
+  async function tools(action,body={},fn='aq_crm_sales_tools_v1'){
     const c=cfg(),gen=epoch,token=await currentToken();if(gen!==epoch||sessionChanged())throw Error('CRM session changed or ended. Sign in again.');
-    const r=await request(c.supabaseUrl.replace(/\/$/,'')+'/rest/v1/rpc/aq_crm_sales_tools_v1',{method:'POST',headers:{'Content-Type':'application/json',apikey:c.publishableKey,Authorization:'Bearer '+token},body:JSON.stringify({p_action:action,p_body:body}),cache:'no-store',credentials:'omit',redirect:'error'},'Sales tools');
+    const r=await request(c.supabaseUrl.replace(/\/$/,'')+'/rest/v1/rpc/'+fn,{method:'POST',headers:{'Content-Type':'application/json',apikey:c.publishableKey,Authorization:'Bearer '+token},body:JSON.stringify({p_action:action,p_body:body}),cache:'no-store',credentials:'omit',redirect:'error'},'Sales tools');
     if(gen!==epoch||sessionChanged()){if(gen===epoch)clear();throw Error('CRM session changed or ended. Sign in again.');}
     if(r.status===401){syncSaved();if(access===token)clear();throw Error('Sales tools — session rejected (HTTP 401). Sign in again.');}
     const d=await r.json().catch(()=>null);
@@ -187,5 +187,5 @@ const AQAuth = (() => {
     return{id:d.id,filename:d.filename,bytes:d.bytes,download_url:url.href};
   }
   async function signOut(){try{syncSaved()}catch{}const t=access;clear();if(t){try{await authRequest('logout?scope=local',{},t)}catch{}}}
-  return Object.freeze({signIn,startGoogle,googleCallback,call,salesAccess,leads,tools,dealFileAdd,dealFileOpen,fileAccess,mail,mailStart,mailDraft,mailSend,mailCheck,mailCancel,mailAttach,signOut,clear,remember,restore,sessionChanged,sessionKey,hasSavedSession:()=>remembered,isSignedIn:()=>!!access});
+  return Object.freeze({signIn,startGoogle,googleCallback,call,salesAccess,leads,tools:(action,body)=>tools(action,body),english:(action,body)=>tools(action,body,'aq_crm_english_v1'),dealFileAdd,dealFileOpen,fileAccess,mail,mailStart,mailDraft,mailSend,mailCheck,mailCancel,mailAttach,signOut,clear,remember,restore,sessionChanged,sessionKey,hasSavedSession:()=>remembered,isSignedIn:()=>!!access});
 })();

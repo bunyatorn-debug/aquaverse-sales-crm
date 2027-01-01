@@ -20,7 +20,7 @@
   if(page==='deals'){const box=await until(()=>all('.toolbar select',view()).find(s=>[...s.options].some(o=>o.value===line)));pick(box,line);await until(()=>all('.v4-deal-card',view()).length);}
   else await until(()=>all('h1,h2',view()).length);}
 
- const COCO=/มะพร้าวน้อย/,BLUE=/ฟ้าใส Outing/,dealOpen=()=>open()?.querySelector('.v4-detail');
+ const COCO=/มะพร้าวน้อย|Maphraonoi/,BLUE=/(ฟ้าใส|Fasai) Outing/,dealOpen=()=>open()?.querySelector('.v4-detail');
  const list=[
  {id:'screen',guide:'today',t:['Know the screen','รู้จักหน้าจอ'],d:['Where everything is and where the day starts.','อะไรอยู่ตรงไหน และเริ่มวันจากตรงไหน'],before:()=>fresh('overview'),end:['Every morning: open Today and work through the list.','ทุกเช้าเปิด "งานวันนี้" แล้วไล่ทำตามรายการได้เลย'],steps:[
   {at:()=>document.querySelector('#nav'),t:['The menu','เมนูหลัก'],s:['The upper group is for every day. Below it are products, templates, your profile and these lessons.','กลุ่มบนคือหน้าที่ใช้ทุกวัน กลุ่มล่างคือสินค้า เทมเพลต โปรไฟล์ และบทเรียน']},
