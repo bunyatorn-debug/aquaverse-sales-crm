@@ -642,7 +642,7 @@
           for (let i = 0; i < start; i++) grid.append(h('div', 'calendar-day blank'));
           for (let day = 1; day <= monthLength; day++) {
             const date = prefix + '-' + String(day).padStart(2, '0');
-            grid.append(h('div', 'calendar-day', h('strong', '', day), ...rows.filter(row => row.date === date && row.status !== 'Cancelled').map(row => btn([row.time, crmName(row.lead)].filter(Boolean).join(' '), () => crmBooking(row.lead, row), 'calendar-event')), ...AQTrue.visitsOf(visits[date])));
+            grid.append(h('div', 'calendar-day' + (date === crmToday() ? ' today' : ''), h('strong', '', day), ...rows.filter(row => row.date === date && row.status !== 'Cancelled').map(row => btn([row.time, crmName(row.lead)].filter(Boolean).join(' '), () => crmBooking(row.lead, row), 'calendar-event')), ...AQTrue.visitsOf(visits[date])));
           }
           result.append(h('p', 'p2-caption', T('Dashed: visit date written in a deal, not a confirmed booking. Solid: booking made in this CRM.', 'กรอบเส้นประ = วันเข้าชมที่กรอกในดีล ยังไม่ใช่การจองที่ยืนยันแล้ว · กรอบทึบ = การจองที่ทำใน CRM') + (Number(data.pages) > 1 ? T(' More bookings of this month are on the next page.', ' · การจองของเดือนนี้ยังมีต่อในหน้าถัดไป') : '')), grid);
         }
