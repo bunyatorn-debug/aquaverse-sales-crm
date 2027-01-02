@@ -136,7 +136,7 @@ const AQAuth=(()=>{
   inbox_detail:b=>{const t=need(DB.talks.find(x=>x.id===b.id));return{conversation:clone(talkRow(t)),messages:page(t.messages,b),notes:DB.notes.filter(n=>n.talk===t.id)};},
   inbox_update:b=>{const t=need(DB.talks.find(x=>x.id===b.id),b.version);if(b.mark_read!==undefined)t.unread=!b.mark_read;if(b.status)t.status=b.status;t.version++;return clone(talkRow(t));},
   inbox_note:b=>{DB.notes.unshift({id:uuid(),talk:b.id,lead:need(DB.talks.find(x=>x.id===b.id)).lead,text:b.text,body:b.text,author_name:profile.display_name,staff_id:ME,...T0()});return{};},
-  data_status:()=>({complete:true,operational_counts:{},source_runs:[],exclusions:[]}),deals,tasks,products:b=>({...page([],b),scope:''}),email_templates:()=>({items:clone(TEMPLATES),policy:'practice'}),email_drafts:b=>page(DB.drafts,b),email_draft_save:b=>{const d={...b,id:b.id||uuid(),version:(b.version||0)+1,updated_at:now()};DB.drafts=DB.drafts.filter(x=>x.id!==d.id);DB.drafts.unshift(d);return{id:d.id,draft:clone(d)};},
+  data_status:()=>({complete:true,operational_counts:{},source_runs:[],exclusions:[]}),deals,tasks,products:b=>({...page([],b),scope:''}),email_templates:()=>({items:clone([...TEMPLATES,demoTemplate()]),policy:'practice'}),email_drafts:b=>page(DB.drafts,b),email_draft_save:b=>{const d={...b,id:b.id||uuid(),version:(b.version||0)+1,updated_at:now()};DB.drafts=DB.drafts.filter(x=>x.id!==d.id);DB.drafts.unshift(d);return{id:d.id,draft:clone(d)};},
   overview:b=>{const f=b.filters||{},rows=dealRows(f),open=DB.tasks.filter(t=>t.status==='open'),count=c=>companies.filter(x=>x.cat===c).length;return{deals:rows.length,scope:'Practice ground',contacts:contacts.length,companies:companies.length,tasks_due:open.filter(t=>t.due_at.slice(0,10)<=day()).length,categories:categories.map(c=>({id:c.id,count:count(c.id)})).filter(c=>c.count),filter_scope:{},source_status:'PRACTICE',tasks_overdue:open.filter(t=>t.due_at.slice(0,10)<day()).length,filters_applied:f,bookings_upcoming:DB.bookings.filter(k=>k.date>=day()&&k.status!=='Cancelled').length,quotations_pending:DB.quotes.filter(q=>q.status==='Pending').length,values_by_currency:sums(rows)};},
   deal_detail:b=>{const d=need(DB.deals.find(x=>x.id===b.id)),of=a=>a.filter(x=>x.deal_id===d.id),c=d.case_id,by=a=>a.filter(x=>x.lead===c);return clone({deal:full(d),tasks:of(DB.tasks),quotes:of(DB.quotes),archive:[],history:of(DB.moves),bookings:of(DB.bookings),customer_case:caseOf(c),archive_status:'PRACTICE',customer_shared:{notes:by(DB.notes),scope:'',tasks:by(DB.tasks),quotes:by(DB.quotes),bookings:by(DB.bookings),activities:by(DB.activities)}});},
   deal_save:dealSave,deal_stage:dealStage,task_save:taskSave,quote_lines_preview:b=>{const r=price(b);return{...r,details:details(b.details)};},
@@ -174,7 +174,41 @@ const AQAuth=(()=>{
  // A draft that is ready to be issued, for the lesson about issuing.
  function example(){const d=DB.deals.find(x=>/Team building/.test(x.name)),c=DB.cases.find(x=>x.id===d.case_id);addQuote(c,{deal_id:d.id,tax_mode:'net_as_quoted',vat:null,discount:0,lines:[{description:ITEMS[0][0],qty:40,rate:1000}],details:{event_title:d.name,event_date:d.visit_date,group_size:'40',terms:TERMS}});}
  // Every lesson starts from the same example work.
- function reset(){for(const k in DB)if(Array.isArray(DB[k]))DB[k].length=0;else for(const x in DB[k])delete DB[k][x];numbers=0;issuedNo=4;AQPractice.store.clear();seed();}
+// Included in practice.js only. Never request a mailbox or accept a real address.
+ const bulkSamples=()=>['a','b'].map((key,n)=>({
+  id:'sample-'+key,email:key+'@example.com',name:'Demo '+key.toUpperCase(),
+  company:T('Example Company '+key.toUpperCase(),'บริษัทตัวอย่าง '+(n?'ข':'ก'))
+ }));
+ const sampleLists=new Map();
+ const demoTemplate=()=>({id:'practice_bulk',name:T('Event invitation (example)','เชิญร่วมงาน (ตัวอย่าง)'),
+  locale:lang,subject:T('Invitation to our event','ขอเชิญร่วมงานกิจกรรมบริษัท'),
+  body:T('Dear {{company_name}},\n\nWe invite your team to visit our venue.','เรียน {{company_name}}\n\nขอเชิญทีมงานของท่านเข้าเยี่ยมชมสถานที่จัดกิจกรรม'),
+  approved:true,category:'corporate',variables:['company_name'],version:1});
+ async function mailBatch(action,b={}){
+  const people=bulkSamples(),lists=Array.from(sampleLists.values());
+  if(action==='list')return {items:lists.map(l=>({...l,total:l.items.length,sent:0,left:l.items.length}))};
+  if(action==='find')return {items:people.filter(p=>[p.company,p.name,p.email].join(' ').toLowerCase().includes((b.q||'').toLowerCase())),more:false};
+  if(action==='check')return {items:people.filter(p=>b.emails.includes(p.email)),unknown:b.emails.filter(x=>!people.some(p=>p.email===x))};
+  if(action==='make'){
+   const items=b.people.map(({id,call},i)=>{
+    const p=people.find(x=>x.id===id);if(!p)throw off();
+    return {id:uuid(),n:i+1,state:'waiting',call,recipient:p.email,company:p.company,subject:b.subject,body:b.body.replaceAll('{{company_name}}',()=>call)};
+   });
+   sampleLists.set(b.id,{id:b.id,created_at:now(),subject:b.subject,body:b.body,files:b.files,cc:b.cc,mine:true,items,left_today:200});
+   return {id:b.id};
+  }
+  if(action==='get'&&sampleLists.has(b.id))return clone(sampleLists.get(b.id));
+  if(action==='stop'){sampleLists.delete(b.id);return {};}
+  const item=lists.flatMap(l=>l.items).find(x=>x.id===b.item);
+  if(item&&action==='item')return {...item,state:'held'};
+  if(item&&['skip','unskip'].includes(action)){
+   item.state=action==='skip'?'skipped':'waiting';item.block=action==='skip'?'PERSON':'';
+   return clone(item);
+  }
+  throw off();
+ }
+
+ function reset(){sampleLists.clear();for(const k in DB)if(Array.isArray(DB[k]))DB[k].length=0;else for(const x in DB[k])delete DB[k][x];numbers=0;issuedNo=4;AQPractice.store.clear();seed();}
  const nothing=async()=>{throw off();},back=()=>{location.href='index.html';};
- return Object.freeze({practice:true,db:DB,reset,example,missing,signIn:nothing,startGoogle:async()=>back(),googleCallback:async()=>false,call,salesAccess:async a=>a==='list'?{requests:[],items:[]}:nothing(),leads,tools,dealFileAdd,dealFileOpen:nothing,fileAccess:nothing,mail,mailStart:nothing,mailDraft,mailSend,mailCheck:async()=>({result:'sent',reason:'',url:box('sent')}),mailCancel:nothing,mailAttach:nothing,signOut:async()=>back(),clear(){},remember(){},restore:()=>true,sessionChanged:()=>false,sessionKey:'aq-practice',hasSavedSession:()=>false,isSignedIn:()=>true});
+ return Object.freeze({practice:true,db:DB,reset,example,bulkSamples,mailBatch,missing,signIn:nothing,startGoogle:async()=>back(),googleCallback:async()=>false,call,salesAccess:async a=>a==='list'?{requests:[],items:[]}:nothing(),leads,tools,dealFileAdd,dealFileOpen:nothing,fileAccess:nothing,mail,mailStart:nothing,mailDraft,mailSend,mailCheck:async()=>({result:'sent',reason:'',url:box('sent')}),mailCancel:nothing,mailAttach:nothing,signOut:async()=>back(),clear(){},remember(){},restore:()=>true,sessionChanged:()=>false,sessionKey:'aq-practice',hasSavedSession:()=>false,isSignedIn:()=>true});
 })();

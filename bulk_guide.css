@@ -1,0 +1,56 @@
+/* Help is independent of the composer and its controls. */
+.bmg-heading{display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:10px 20px;margin-bottom:18px}
+.bmg-heading>.heading{flex:1 1 400px;margin:0}
+.bmg-heading>.bmg-open{background:#effaf8;border-color:#a6d4cf;color:#006b65;white-space:normal}
+.bmg-reader{width:min(810px,96vw);max-width:96vw;max-height:92vh;max-height:92dvh;padding:0;border:0;border-radius:18px;color:#173148;background:white;box-shadow:0 18px 65px #09243438;font:inherit;overscroll-behavior:contain}
+.bmg-reader[open]{display:flex;flex-direction:column;overflow:hidden}
+.bmg-reader::backdrop{background:#102f46a1}
+.bmg-reader :is(.bmg-title,.bmg-controls){display:flex;flex:none;align-items:center;justify-content:space-between;gap:10px;padding:15px 21px}
+.bmg-title{border-bottom:1px solid #d6e5e9}
+.bmg-title strong{font-size:17px;line-height:1.35}
+.bmg-title small,.bmg-row small{display:block;color:#49687a;font-size:13px}
+.bmg-reader button{cursor:pointer;font-family:inherit}
+.bmg-reader button:disabled{cursor:default;opacity:.5}
+.bmg-reader button:focus-visible{outline:3px solid #bc6500;outline-offset:1px}
+.bmg-body{display:grid;grid-template-columns:210px minmax(0,1fr);align-items:start;overflow:auto;min-height:0;overscroll-behavior:contain;background:linear-gradient(to right,#f2f7f9 210px,white 210px)}
+.bmg-nav{position:relative;display:grid;gap:4px;padding:16px 11px}
+.bmg-choice{display:flex;align-items:center;gap:9px;text-align:left;border:1px solid transparent;border-radius:10px;background:none;color:#355264;padding:7px;font-size:14px;min-height:39px;font-weight:550}
+.bmg-choice>span{width:24px;height:24px;line-height:24px;border-radius:50%;text-align:center;font-size:13px;background:white;color:#326277;flex:none}
+.bmg-choice:hover{background:#e5eff4}
+.bmg-choice[aria-current]{background:#dbf2ef;color:#005952;font-weight:700}
+.bmg-choice[aria-current]>span{color:white;background:#00726a}
+.bmg-main{padding:22px 26px 24px;line-height:1.6;overflow-wrap:anywhere;font-size:15px;min-width:0}
+.bmg-main h3{font-size:21px;margin:0 0 9px;line-height:1.4;color:#103149}
+.bmg-main p{margin:0 0 16px}
+.bmg-main .bmg-tip{margin:16px 0 0;border-left:4px solid #087d77;color:#1f5559;background:#edf8f7;border-radius:6px;padding:12px 15px;font-size:14px}
+.bmg-main .bmg-care{border-color:#de8615;background:#fff4df;color:#714203}
+.bmg-example{border:1px solid #cddde4;border-radius:12px;background:#f9fcfe;padding:3px 14px;font-size:14px}
+.bmg-row,.bmg-switch{display:flex;align-items:center;justify-content:space-between;gap:8px 14px;flex-wrap:wrap;padding:10px 0}
+.bmg-row+.bmg-row{border-top:1px solid #deeaee}
+.bmg-key{color:#006b61}
+.bmg-alert{color:#9a4707}
+.bmg-switch{justify-content:center;border-bottom:1px solid #deeaee}
+.bmg-switch .btn{font-size:20px;width:40px;height:40px;padding:0}
+.bmg-controls{border-top:1px solid #d6e5e9}
+.bmg-count{font-weight:600;letter-spacing:.04em;color:#456375}
+.bmg-training{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:8px 20px;color:#124961;background:#eff8f9;font-size:14px;font-weight:600;border-bottom:1px solid #d6e5e9;flex:none}
+.bmg-launch .bmg-training{margin:10px 0;border-radius:10px}
+.bmg-training>span{margin-right:auto}
+.bmg-training .btn{font-size:14px;padding:6px 10px;min-height:36px}
+@media(max-width:540px){.bmg-training{padding:7px 10px;font-size:12px;gap:4px}.bmg-training .btn{padding:5px 7px;font-size:13px}}
+@media(max-height:460px){.bmg-reader .bmg-training>span{display:none}.bmg-reader .bmg-training{padding:2px 12px}}
+.bmg-controls .btn{min-width:95px}
+@media(max-width:680px),(max-height:655px){
+ .bmg-reader{width:min(810px,96vw);max-height:95vh;max-height:95dvh;border-radius:13px}
+ .bmg-body{display:block;background:#fff}
+ .bmg-nav{display:flex;overflow-x:auto;padding:8px;gap:4px;background:#f2f7f9;scrollbar-width:thin}
+ .bmg-choice{flex:none;min-height:39px;padding:6px}
+ .bmg-main{font-size:14px;padding:15px 16px}
+ .bmg-main h3{font-size:18px}
+ .bmg-reader :is(.bmg-title,.bmg-controls){padding:10px 13px}
+ .bmg-title strong{font-size:15px}
+ .bmg-title small{font-size:12px}
+ .bmg-controls .btn{min-width:76px}
+ .bmg-example{padding:2px 10px}
+ .bmg-row{gap:5px 10px}
+}

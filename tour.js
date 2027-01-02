@@ -133,7 +133,7 @@
   return begin({kind:'lesson',id,title:l.t,steps:l.steps,end:l.end,auto});}
  function again(){const o=now;if(!o)return;if(o.kind==='lesson')return run(o.id,{auto:o.auto});const{steps,...rest}=o;begin({...rest,steps:o.all});}
  // From the real CRM the practice ground opens in its own tab, so that nothing that is being written there gets lost.
- const beside=url=>{const w=window.open(url,'aq_practice');if(w)w.focus();else location.href=url;};
+ const beside=url=>{const w=window.open(url,url.startsWith('practice.html#bulk-mail')?'_blank':'aq_practice');if(w)w.focus();else if(url.startsWith('practice.html#bulk-mail'))alert(T('Allow a new tab to start the practice lesson.','อนุญาตให้เปิดแท็บใหม่เพื่อเริ่มบทฝึก'));else location.href=url;};
  const address=(id,auto)=>{try{localStorage.setItem(LANG,lang);}catch{}return'practice.html#'+id+(auto?'!play':'');};
  function finish(){
   const o=now;if(!o)return;clearInterval(timer);if(o.kind==='lesson')keep({done:{...load().done,[o.id]:today()}});
@@ -150,6 +150,7 @@
  // Pressed while the page is still loading: wait for the first place of the tour (at most ten seconds), or there would be nothing to point at. Some pages draw nothing at all until their data are there (four seconds).
  let waiting=false;
  async function page(){
+  if(current==='bulk-mail' && global.AQBulkGuide)return global.AQBulkGuide.open();
   const p=global.AQLessons.pages[current];if(!p){if(current==='help')return $('aqt-lessons')?.scrollIntoView({behavior:'smooth'});return global.go('help');}if(waiting)return;closeDrawer();
   const here=current,b=$('v4-help-button'),first=p.steps.find(s=>!s.when||s.when()),t=Date.now(),any=()=>p.steps.some(s=>(!s.when||s.when())&&find(s).length),busy=()=>!(first&&find(first).length)&&(document.querySelector('#view .loading')||!any()&&Date.now()-t<4000);
   if(busy()){waiting=true;if(b)b.textContent='? '+T('Waiting for the page…','รอหน้าโหลดสักครู่…');try{while(current===here&&busy()&&Date.now()-t<10000)await nap(100);}finally{waiting=false;helpButton();}if(current!==here)return;}
@@ -172,14 +173,14 @@
     const top=()=>guide.scrollIntoView({block:'start'}),words=c=>(c.t+' '+c.html.replace(/<[^>]+>/g,' ')).toLowerCase(),
     show=(id,jump=true)=>{const k=g.findIndex(x=>x.id===id),c=g[k];if(!c)return;for(const b of chapters.querySelectorAll('button')){b.classList.toggle('active',b.dataset.id===id);if(b.dataset.id===id)b.setAttribute('aria-current','true');else b.removeAttribute('aria-current');}
      const on=chapters.querySelector('.active');if(on)chapters.scrollTop=on.offsetTop-chapters.clientHeight/2;
-     const body=h('article','aqt-guide');body.innerHTML=c.html;body.addEventListener('click',e=>{const a=e.target.closest('[data-guide]');if(a){e.preventDefault();show(a.dataset.guide);return;}if(e.target.matches('.side .pic'))e.target.classList.toggle('big');});
+     const body=h('article','aqt-guide');body.innerHTML=c.html;if(c.id==='bulk-mail')global.AQBulkGuide?.link(body);body.addEventListener('click',e=>{const a=e.target.closest('[data-guide]');if(a){e.preventDefault();show(a.dataset.guide);return;}if(e.target.matches('.side .pic'))e.target.classList.toggle('big');});
      const l=c.lesson&&lesson(c.lesson),after=g[k+1];text.replaceChildren(body,h('div','chips aqt-after',l?btn(T('Try it with example customers','ลองทำกับลูกค้าตัวอย่าง'),()=>run(l.id),'btn primary'):null,after?btn(T('Next: ','เรื่องถัดไป: ')+after.t+' ▸',()=>show(after.id)):null));if(jump)top();},
     fill=q=>{const hit=g.filter(c=>!q||words(c).includes(q));chapters.replaceChildren(...[...new Set(hit.map(c=>c.g))].flatMap(name=>[h('h3','',name),...hit.filter(c=>c.g===name).map(c=>{const b=h('button','',c.t);b.type='button';b.dataset.id=c.id;b.addEventListener('click',()=>show(c.id));return b;})]),...(hit.length?[]:[h('p','muted',T('Nothing found. Try a shorter word.','ไม่พบ ลองพิมพ์คำที่สั้นลง'))]));};
     look.addEventListener('input',()=>fill(look.value.trim().toLowerCase()));fill('');const id=wanted;wanted='';show(id||g[0].id,!!id);
    },()=>{chapters.replaceChildren(h('p','muted',T('The guide could not be loaded. Reload the page.','โหลดคู่มือไม่ได้ ลองโหลดหน้าใหม่')));});
  }
  let wanted='',loading=null;
- function book(){return loading=loading||new Promise((ok,no)=>{const s=h('script','');s.src=global.AQLessons.guide;s.onload=()=>ok(global.AQGuide);s.onerror=()=>{loading=null;no();};document.head.append(s);});}
+ function book(){return loading=loading||new Promise((ok,no)=>{const s=h('script','');s.src=global.AQLessons.guide;s.onload=()=>ok(global.AQBulkGuide?.chapters(global.AQGuide) || global.AQGuide);s.onerror=()=>{loading=null;no();};document.head.append(s);});}
  function read(id){const open=document.querySelectorAll('dialog[open]');if(open.length&&!practice)return beside(address('read-'+id));for(const d of open)d.close();wanted=id;global.go('help');}
 
  // ---- first sign-in: one small card in the corner. "Later" asks again another day, the cross never again; the button at the top stays.

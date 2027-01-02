@@ -102,6 +102,57 @@
  // ---- "Teach me this page": two to five places of the page that is open. What the page does not show now is left out.
  const v=(sel,n=0)=>()=>all(sel,view())[n],button=(...names)=>()=>press(names,view()),label=(...names)=>()=>all('.field',view()).find(f=>names.includes(words(f.querySelector('label')||f)));
  const headOf=()=>all('.heading',view())[0]||all('.panel,.notice,.error',view())[0]||view(),ADD=['+ Add item','+ เพิ่มรายการ'];
+// Part of lessons.js. Only AQTour.run in the practice ground may begin this lesson.
+ const bulkAt=selector=>all('.bm '+selector,view())[0];
+ const bulkDialog=()=>open()?.matches('.bm-dialog')?open():null;
+ list.push({
+  id:'bulk-mail',guide:'bulk-mail',t:['Email many people','ส่งอีเมลหลายคน'],
+  d:['Use a sample spreadsheet and a template. Check two greetings and safely return from confirmation.','ลองวางรายชื่อจาก Excel ใช้เทมเพลต ตรวจคำขึ้นต้นสองฉบับ แล้วฝึกกลับจากหน้ายืนยัน'],
+  before:async()=>{
+   if(AQAuth.practice!==true)throw Error('Practice only');
+   AQBulkMail.reset();await AQBulkMail.start();await fresh('bulk-mail');
+  },
+  end:['You reviewed two separate emails. Nothing was sent. During real delivery keep the CRM open and check Sent before retrying an unknown result.',
+   'คุณตรวจอีเมลแยกสองฉบับแล้ว ไม่มีการส่งออก ระหว่างส่งจริงให้เปิดแท็บ CRM ค้างไว้ ถ้าไม่ทราบผล ให้ตรวจในกล่องส่งแล้วของ Gmail ก่อน'],
+  steps:[
+   {at:()=>bulkAt('.bm-start button'),act:'click',done:()=>field('bulk_q'),
+    t:['Start a new list','กด “+ เริ่มรายการใหม่”'],s:['This practice uses only two example companies. Each gets its own greeting.','เราจะใช้บริษัทสมมติสองแห่ง แต่ละแห่งจะได้ข้อความที่เปลี่ยนชื่อให้เอง']},
+   {at:()=>press(['Paste from Excel','วางจาก Excel'],view()),act:'click',done:()=>field('bulk_paste'),
+    t:['Choose Paste from Excel','กด “วางจาก Excel”'],s:['You can also search the CRM or reuse an earlier list. This time try two rows from a sheet.','เลือกจาก CRM หรือรายการเดิมได้ด้วย รอบนี้เราจะลองใช้ข้อมูลสองแถวจากตาราง']},
+   {at:()=>field('bulk_paste'),pre:()=>{
+     const area=field('bulk_paste');if(!area||area.value)return;
+     area.value=AQAuth.bulkSamples().map(x=>x.company+'\t'+x.email).join('\n');
+     area.dispatchEvent(new Event('input',{bubbles:true}));
+    },t:['One name and one address per row','แถวละหนึ่งชื่อและหนึ่งอีเมล'],
+    s:['Two sample rows are already here. Use two adjacent columns. Leave out backup addresses and extra columns.','วางสองแถวสมมติให้แล้ว เวลาใช้จริงให้คัดลอกสองคอลัมน์ที่อยู่ติดกัน ตัดอีเมลสำรองและคอลัมน์อื่นออก']},
+   {at:()=>press(['Look them up','ตรวจและเพิ่ม'],view()),act:'click',done:()=>all('.bm-chosen input',view()).length===2,
+    t:['Look up both addresses','กด “ตรวจและเพิ่ม”'],s:['The CRM checks for existing contacts. Pasting does not create new customers.','ระบบตรวจว่าอีเมลมีใน CRM แล้วหรือยัง การวางไม่ได้สร้างลูกค้าใหม่']},
+   {at:()=>bulkAt('.bm-chosen'),t:['Check the two names','ตรวจชื่อทั้งสองบริษัท'],
+    s:['These names go in the greeting. In a real list, review the address under each name before editing.','ชื่อในช่องจะใช้เป็นคำขึ้นต้น ตรวจอีเมลด้านล่างให้ตรงกับชื่อแต่ละแห่ง']},
+   {at:()=>field('bulk_template'),act:'choose',value:'practice_bulk',done:()=>field('bulk_template')?.value==='practice_bulk',
+    t:['Choose “Event invitation”','เลือก “เชิญร่วมงาน (ตัวอย่าง)”'],s:['Select the event invitation at the bottom of the list.','เลือกเทมเพลตเชิญร่วมงานที่อยู่ท้ายรายการ']},
+   {at:()=>press(['Use template','ใช้เทมเพลต'],view()),act:'click',done:()=>field('bulk_body')?.value.includes('{{company_name}}'),
+    t:['Press Use template','กด “ใช้เทมเพลต”'],s:['The subject and message will be filled in.','ระบบจะเติมหัวข้อและข้อความให้ทั้งสองฉบับ']},
+   {at:()=>field('bulk_body'),t:['Keep {{company_name}}','เก็บ {{company_name}} ไว้'],
+    s:['This field becomes a different company name in each email.','ช่องนี้จะเปลี่ยนเป็นชื่อบริษัทของผู้รับแต่ละรายโดยอัตโนมัติ']},
+   {at:()=>field('bulk_cc'),t:['Leave CC empty','เว้นช่อง CC ว่าง'],
+    s:['One CC address would receive both emails. Only attach files intended for every recipient.','ถ้าใส่ CC หนึ่งคน คนนั้นจะได้สำเนาทั้งสองฉบับ ไฟล์แนบก็จะเหมือนกันทุกราย']},
+   {at:()=>bulkAt('.own-mail-view'),t:['Read the first greeting','ดูคำขึ้นต้นฉบับแรก'],s:['Check that the first company name appears. In a real list you can stop here without saving.','ตรวจว่าชื่อบริษัทแรกตรงกับผู้รับ ถ้าฝึกบนเว็บจริง ให้หยุดที่ตัวอย่างนี้เพื่อไม่บันทึกรายการ']},
+   {at:()=>bulkAt('.bm-step button:last-child'),act:'click',done:()=>bulkAt('.bm-step span')?.textContent==='2 / 2',
+    t:['Press the right arrow','กดลูกศรขวา ›'],s:['Move to the second email.','สลับไปดูฉบับที่สอง']},
+   {at:()=>bulkAt('.own-mail-view'),t:['Compare the second greeting','ตรวจชื่อบริษัทที่สอง'],
+    s:['The greeting has changed. You only wrote the message once.','ชื่อในคำขึ้นต้นเปลี่ยนแล้ว แม้เขียนข้อความเพียงครั้งเดียว']},
+   {at:()=>bulkAt('.bm-next'),act:'click',done:()=>bulkAt('.bm-top'),
+    t:['Press Check the list','กด “ตรวจรายการก่อนส่ง”'],s:['In the real CRM this saves a list. Here it stays only in the practice tab. No email goes out.','เว็บจริงจะบันทึกรายการเมื่อกดปุ่มนี้ ส่วนในสนามซ้อมเก็บไว้แค่ในแท็บนี้ ยังไม่มีการส่งอีเมล']},
+   {at:()=>bulkAt('.bm-send'),act:'click',done:bulkDialog,
+    t:['Open the confirmation','กด “ส่ง 2 ฉบับ” เพื่อดูหน้ายืนยัน'],s:['You can still go back. This button only shows the summary.','ปุ่มนี้แค่เปิดหน้าต่างให้ตรวจสอบ คุณยังย้อนกลับได้']},
+   {at:()=>bulkDialog()?.querySelector('.own-mail-sum'),t:['Review before sending','ตรวจรายละเอียดก่อนส่ง'],
+    s:['Check the sender and count. Send now would start delivery in the real CRM. It is disabled here.','ตรวจผู้ส่ง จำนวนผู้รับ หัวข้อ และไฟล์ ปุ่ม “ยืนยันส่ง” บนเว็บจริงจะเริ่มส่งทันที ในสนามซ้อมปุ่มนี้ถูกปิดไว้']},
+   {at:()=>bulkDialog()?.querySelector('.modal-actions button:first-child'),act:'click',done:()=>!bulkDialog(),
+    t:['Choose Back','กด “กลับ”'],s:['Leave confirmation without sending. You can edit the list again.','ออกจากหน้ายืนยันโดยไม่ส่ง คุณยังกลับไปแก้รายการได้']}
+  ]
+ });
+
  const pages={
  overview:{t:['Today','งานวันนี้'],lesson:'tasks',guide:'today',steps:[
   {at:()=>document.querySelector('#aq-boss'),t:['Sales summary','สรุปยอดขาย'],s:['Open deals, sold deals that still visit, new leads and the pipeline. Only managers see this. "No price yet" lists the deals without an amount.','ดีลที่เปิดอยู่ ดีลที่ขายแล้วรอเข้าชม Lead ใหม่ และ Pipeline เห็นเฉพาะหัวหน้าทีม กด "ยังไม่ใส่ราคา" เพื่อดูรายชื่อดีล']},
@@ -214,5 +265,5 @@
   {at:()=>panel(['Deals','ดีล'],open()),t:['Deals','ดีล'],s:['What is running now with this customer.','งานขายที่กำลังทำกับลูกค้ารายนี้']},
   {at:()=>panel(['Preserved customer history','Customer history','Archived customer history','ประวัติลูกค้าที่เก็บไว้'],open()),t:['Old history','ประวัติเดิม'],s:['Records from HubSpot. Press "Read history" to open one.','รายการจาก HubSpot กด "อ่านประวัติ" เพื่อเปิดอ่าน']}]}
  ];
- global.AQLessons={list,groups:[[['Start here','เริ่มที่นี่'],['screen','find']],[['Every day','งานขายประจำวัน'],['deal','stage','tasks']],[['Quotations','ใบเสนอราคา'],['quote','issue','quick']],[['With the customer','คุยกับลูกค้า'],['mail','files']]],pages,windows,guide:'guide/guide_data.js?v=4.4.1',use:{open,drawer,view,here,all,press,field,menu,panel,row,save,words,until}};
+ global.AQLessons={list,groups:[[['Start here','เริ่มที่นี่'],['screen','find']],[['Every day','งานขายประจำวัน'],['deal','stage','tasks']],[['Quotations','ใบเสนอราคา'],['quote','issue','quick']],[['With the customer','คุยกับลูกค้า'],['mail','files','bulk-mail']]],pages,windows,guide:'guide/guide_data.js?v=4.4.1',use:{open,drawer,view,here,all,press,field,menu,panel,row,save,words,until}};
 })(window);

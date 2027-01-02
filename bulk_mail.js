@@ -18,7 +18,7 @@
  const empty=()=>({people:[],subject:'',body:'',cc:'',files:[],bye:true,template:'',tab:'find',paste:'',unknown:[],q:{q:'',category:'',market:'',mine:false},found:null,page:1,shown:0});
  let installed=false,who='',view='home',form=empty(),list=null,lists=null,box=null,mail=undefined,serial=0,filter='all',note='';
  let run=null,hold='',kept=null; // run: the sending that is going on. hold: why it stopped. kept: the files of a list, read once: what was checked is what is sent
- function reset(){run=null;installed=false;who='';view='home';form=empty();list=lists=kept=null;mail=undefined;hold=note='';serial++;pill();}
+ function reset(){global.AQBulkGuide?.close();run=null;installed=false;who='';view='home';form=empty();list=lists=kept=null;mail=undefined;hold=note='';serial++;pill();}
  async function start(){
   if(typeof AQAuth.mailBatch!=='function')return;const user=me();who=user;
   try{const r=await ask('list');if(user!==me())return;lists=r.items||[];installed=true;nav();if(current===PAGE)render();}catch(e){if(user===me()&&!e.notInstalled)setTimeout(()=>{if(user===me()&&!installed)void start();},60000);}
@@ -165,7 +165,7 @@
   const left=Math.min(todo.length,list.left_today),at=Date.now(),secs=Math.round(left*(GAP()+2500)/1000),sum=(k,v)=>[h('span','muted',k),h('b','',v)],d=h('dialog','crm-modal v4-dialog bm-dialog'),go=btn(T('Send now: ','ยืนยันส่ง ')+mails(left),()=>{if(Date.now()-at<500)return;d.close();void sendAll(todo.slice(0,left).map(x=>x.id));},'btn primary'),later=inState('held').length;
   d.append(h('h2','',T('Send these emails now?','ส่งอีเมลเหล่านี้เลยไหม?')),h('div','own-mail-sum',...sum(T('From','จาก'),session.email||''),...sum(T('To','ถึง'),people(left)+T(', each on their own',' แยกคนละฉบับ')),...(list.cc.length?sum('CC',list.cc.join(', ')+' · '+T('gets ','ได้สำเนา ')+mails(left)):[]),...sum(T('Subject','หัวข้อ'),list.subject),...(list.files.length?sum(T('Files','ไฟล์แนบ'),list.files.map(f=>f.name).join(', ')):[]),...sum(T('Time','ใช้เวลา'),T('about ','ประมาณ ')+Math.max(1,Math.ceil(secs/60))+T(' min',' นาที'))),
    ...(left<todo.length?[h('p','form-error',T('Today only ','วันนี้ส่งได้อีก ')+mails(left)+T(' more can go (200 in 24 hours). The rest stays in the list.',' (วันละ 200 ฉบับ) ที่เหลือรออยู่ในรายการ'))]:[]),...(!list.files.length&&/ไฟล์แนบ|เอกสารแนบ|แนบไฟล์|แนบเอกสาร|แนบมา|attach/i.test(list.subject+' '+list.body)?[h('p','form-error',T('The message mentions an attachment, but no file is attached.','ข้อความพูดถึงไฟล์แนบ แต่ยังไม่ได้แนบไฟล์'))]:[]),...(later?[h('p','muted small',T('Left out because it is not possible: ','ไม่ส่งเพราะส่งไม่ได้: ')+people(later))]:[]),
-   h('p','muted small',T('Keep this page open until it is done. You can work on other pages of the CRM meanwhile.','เปิดหน้า CRM นี้ค้างไว้จนส่งเสร็จ ระหว่างนั้นทำงานหน้าอื่นใน CRM ได้')),h('div','modal-actions',btn(T('Back','กลับ'),()=>d.close()),go));d.addEventListener('close',()=>d.remove(),{once:true});document.body.append(d);d.showModal();
+   h('p','muted small',T('Keep this page open until it is done. You can work on other pages of the CRM meanwhile.','เปิดหน้า CRM นี้ค้างไว้จนส่งเสร็จ ระหว่างนั้นทำงานหน้าอื่นใน CRM ได้')),h('div','modal-actions',btn(T('Back','กลับ'),()=>d.close()),go));if(AQAuth.practice===true)go.disabled=true;d.addEventListener('close',()=>d.remove(),{once:true});document.body.append(d);d.showModal();
  }
  let awake=null;const wake=async on=>{try{if(on)awake=await navigator.wakeLock?.request('screen');else{await awake?.release();awake=null;}}catch{awake=null;}};
  const leaving=e=>{if(live()||view==='new'&&form.people.length){e.preventDefault();e.returnValue='';}};global.addEventListener('beforeunload',leaving);
@@ -263,7 +263,7 @@
   void Promise.all([ask('list').then(r=>{lists=r.items||[];}),mail===undefined?gmailState():null]).then(()=>{if(out.isConnected&&view==='home')draw();}).catch(e=>{if(out.isConnected){lists||=[];draw();side.append(bad(e));}});
  }
  function render(v=$('view')){
-  if(!v||!supports(current))return;box=h('div','bm');v.replaceChildren(box);box.append(head_());if(AQV4Workspace.trainingActive()){box.append(notice('Practice is on. Finish it before you write to real customers.','กำลังอยู่ในโหมดฝึก จบการฝึกก่อนส่งอีเมลถึงลูกค้าจริง',true));return;}
+  if(!v||!supports(current))return;box=h('div','bm');v.replaceChildren(box);box.append(global.AQBulkGuide?.heading(head_()) || head_());if(AQV4Workspace.trainingActive()){box.append(notice('Practice is on. Finish it before you write to real customers.','กำลังอยู่ในโหมดฝึก จบการฝึกก่อนส่งอีเมลถึงลูกค้าจริง',true));return;}
   ({home,new:editor,list:detail})[view](box);pill();
  }
  global.AQBulkMail=Object.freeze({start,reset,pages,supports,render,moved:pill});
