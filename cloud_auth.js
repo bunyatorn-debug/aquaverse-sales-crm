@@ -187,5 +187,5 @@ const AQAuth = (() => {
     return{id:d.id,filename:d.filename,bytes:d.bytes,download_url:url.href};
   }
   async function signOut(){try{syncSaved()}catch{}const t=access;clear();if(t){try{await authRequest('logout?scope=local',{},t)}catch{}}}
-  return Object.freeze({signIn,startGoogle,googleCallback,call,salesAccess,leads,tools:(action,body)=>tools(action,body),packages:(action,body)=>tools(action,body,'aq_crm_packages_v1'),english:(action,body)=>tools(action,body,'aq_crm_english_v1'),dealFileAdd,dealFileOpen,fileAccess,mail,mailStart,mailDraft,mailSend,mailCheck,mailCancel,mailAttach,signOut,clear,remember,restore,sessionChanged,sessionKey,hasSavedSession:()=>remembered,isSignedIn:()=>!!access});
+  return Object.freeze({signIn,startGoogle,googleCallback,call,salesAccess,leads,tools:(action,body)=>tools(action,body),packages:(action,body)=>tools(action,body,'aq_crm_packages_v1'),mailBatch:(action,body)=>tools(action,body,'aq_crm_mail_batch_v1'),english:(action,body)=>tools(action,body,'aq_crm_english_v1'),dealFileAdd,dealFileOpen,fileAccess,mail,mailStart,mailDraft,mailSend,mailCheck,mailCancel,mailAttach,signOut,clear,remember,restore,sessionChanged,sessionKey,hasSavedSession:()=>remembered,isSignedIn:()=>!!access});
 })();

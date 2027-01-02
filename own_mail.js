@@ -197,5 +197,5 @@
    ccHeader:()=>{const list=people();return list.length?'Cc: '+list.join(', ')+'\r\n':'';},ccLine:()=>line()?'\nCC: '+line():'',
    ccNote:()=>line()?'\n'+T('Sending from the CRM has no CC yet. These people will NOT receive it: ','การส่งผ่าน CRM ยังไม่มี CC คนเหล่านี้จะไม่ได้รับ: ')+line():''};
  }
- global.AQOwnMail=Object.freeze({composer,queueSays,lastTemplate,plain,html,brief,rich,address,copy});
+ global.AQOwnMail=Object.freeze({composer,queueSays,lastTemplate,plain,html,brief,rich,address,copy,named,why});
 })(window);
