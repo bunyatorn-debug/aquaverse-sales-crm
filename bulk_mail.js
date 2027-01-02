@@ -1,5 +1,5 @@
 'use strict';
-/* Email many people, 2 Jan 2027, wish of the owner (Ann writes to about 80 companies on one day).
+/* Bulk e-mail, 2 Jan 2027, wish of the owner (Ann writes to about 80 companies on one day).
    Every person gets an email of their own, from the salesperson's own Gmail, with the own name in it. Nobody sees the other receivers.
    Three steps: who, what, check. Making the list sends nothing. After "Send now" this page hands over one email after the other, a few seconds apart.
    The database keeps the list and decides for every line, at the moment it is sent, whether it may go; one line is one email, however often it is pressed (crm_v1_lab/bulk_mail/sql).
@@ -23,7 +23,7 @@
   if(typeof AQAuth.mailBatch!=='function')return;const user=me();who=user;
   try{const r=await ask('list');if(user!==me())return;lists=r.items||[];installed=true;nav();if(current===PAGE)render();}catch(e){if(user===me()&&!e.notInstalled)setTimeout(()=>{if(user===me()&&!installed)void start();},60000);}
  }
- const pages=()=>installed?[[PAGE,'✉','Email many people','ส่งอีเมลหลายคน']]:[],supports=p=>p===PAGE&&installed;
+ const pages=()=>installed?[[PAGE,'✉','Bulk e-mail','ส่งอีเมลหลายรายพร้อมกัน']]:[],supports=p=>p===PAGE&&installed;
 
  // ---- words
  const STATE={waiting:['Ready','พร้อมส่ง'],held:['Not possible','ส่งไม่ได้'],sending:['On its way','กำลังส่ง'],sent:['Sent','ส่งแล้ว'],uncertain:['Result not known','ยังไม่ทราบผล'],failed:['Not sent','ส่งไม่สำเร็จ'],skipped:['Taken off','เอาออกแล้ว'],stopped:['Not sent, list stopped','ไม่ได้ส่ง หยุดรายการแล้ว']};
@@ -34,7 +34,7 @@
   CHANGED:T('The email address was changed after this list was made','อีเมลของลูกค้าเปลี่ยนไปหลังทำรายการนี้'),GONE:T('This customer is not in the CRM any more','ไม่พบลูกค้ารายนี้ใน CRM แล้ว'),DUPLICATE:T('The same address is already in this list','อีเมลนี้ซ้ำกับรายอื่นในรายการ'),PERSON:T('You took it off','คุณเอาออกเอง')})[k]||k||'';
  const words=x=>/twice in 90 days|already got/i.test(x)?why('SENT_BEFORE'):/Type at least two/.test(x)?T('Type at least two letters or choose a group.','พิมพ์อย่างน้อย 2 ตัวอักษร หรือเลือกกลุ่ม'):/name to write is missing/.test(x)?T('The name to write is missing: ','ยังไม่ได้ใส่ชื่อที่จะเขียน: ')+(x.split(': ')[1]||''):/Fill in every/.test(x)?T('There is still a {{field}} in the message. Fill it in first.','ยังมี {{ช่องว่าง}} ในข้อความ เติมให้ครบก่อน'):/Invalid CC/.test(x)?T('Check the CC addresses.','ตรวจอีเมลในช่อง CC'):/None of these/.test(x)?T('None of these people can get an email.','ไม่มีรายใดที่ส่งอีเมลได้'):/Record unavailable/.test(x)?T('This list cannot be opened.','เปิดรายการนี้ไม่ได้'):AQOwnMail.why(x,'');
  const bad=e=>h('p','form-error',words(String(e?.message||e)));
- const head_=()=>head('Email many people','ส่งอีเมลหลายคน','Everybody gets an email of their own with their own name. It leaves from your Gmail, one after the other.','แต่ละรายได้อีเมลของตัวเองพร้อมชื่อของตัวเอง ส่งออกจาก Gmail ของคุณทีละฉบับ');
+ const head_=()=>head('Bulk e-mail','ส่งอีเมลหลายรายพร้อมกัน','Everybody gets an email of their own with their own name. It leaves from your Gmail, one after the other.','แต่ละรายได้อีเมลของตัวเองพร้อมชื่อของตัวเอง ส่งออกจาก Gmail ของคุณทีละฉบับ');
  const plainTitle=(t,...more)=>h('div','between bm-title',h('h2','',t),...more);
 
  // ---- who: names and addresses
@@ -61,7 +61,7 @@
   async function go_(page){
    const turn=++serial;form.q.q=q.value.trim();if(form.q.q.length<2&&!form.q.category&&!form.q.market&&!form.q.mine){form.found=null;result.replaceChildren(h('p','muted small',T('Type at least two letters or choose a group.','พิมพ์อย่างน้อย 2 ตัวอักษร หรือเลือกกลุ่ม')));return;}
    result.replaceChildren(h('p','muted',T('Searching…','กำลังค้นหา…')));
-   try{const r=await ask('find',{...form.q,page});if(turn!==serial)return;form.found=r;form.page=page;draw();}catch(e){if(turn===serial)result.replaceChildren(bad(e));}
+   try{const r=await AQMore.find(form.q.q,x=>ask('find',{...form.q,q:x,page}));if(turn!==serial)return;form.found=r;form.page=page;draw();}catch(e){if(turn===serial)result.replaceChildren(bad(e));}
   }
   function draw(){
    const r=form.found;if(!r)return result.replaceChildren();if(!r.items.length)return result.replaceChildren(h('p','muted',T('Nobody found. Try fewer words.','ไม่พบ ลองใช้คำน้อยลง')));

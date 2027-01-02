@@ -14,7 +14,7 @@ const AQLeadInbox=(()=>{
  const STATUS=[['new',['New','ใหม่']],['suspect',['Suspected spam','สงสัยว่าเป็นสแปม']],['assigned',['Assigned','มอบหมายแล้ว']],['closed',['Closed','ปิดแล้ว']],['all',['All','ทั้งหมด']]];
  async function call(a,b={}){try{return await AQAuth.leads(a,b)}catch(e){if(session&&!AQAuth.isSignedIn())location.reload();throw e}}
  const supports=k=>k==='leads';
- const pages=()=>installed?[['leads','✦','New leads','Lead ใหม่']]:[];
+ const pages=()=>installed||AQLeads.ready()?[['leads','✦','Leads','Leads']]:[];
  const badge=k=>{if(k!=='leads'||!sum)return '';const x=manager()?(sum.new||0):(sum.mine||0);return x?' ('+x+')':''};
  async function refresh(){const before=JSON.stringify([installed,badge('leads')]);try{sum=await call('summary');installed=true}catch(e){if(e.notInstalled)installed=false;else if(installed===null)return}if(JSON.stringify([installed,badge('leads')])!==before)nav()}
  function start(){if(timer)return;refresh();timer=setInterval(()=>{if(session&&!document.hidden)refresh()},300000)}
@@ -80,10 +80,10 @@ const AQLeadInbox=(()=>{
    h('div','',...(l.status==='new'&&manager()?decide(l):l.status==='assigned'?[section('Assigned','มอบหมายแล้ว',h('p','',(l.owner_name||T('Unassigned','ยังไม่มอบหมาย'))+' · '+(l.acked_at?T('contacted ','ติดต่อแล้ว ')+day(l.acked_at):T('waiting for first contact','รอติดต่อครั้งแรก'))),h('div','chips',btn(T('Open the sales case','เปิดงานขาย'),()=>openCase(l.case_id),'btn primary'),l.acked_at?null:btn(T('Mark as contacted','บันทึกว่าติดต่อแล้ว'),()=>act('ack',{id:l.id}))))]:l.status==='closed'?[section('Closed','ปิดแล้ว',h('p','',word(Object.fromEntries(REASON),l.close_reason)+(l.handled_by?' · '+l.handled_by:'')+' · '+day(l.handled_at)),btn(T('Reopen','เปิดกลับ'),()=>act('reopen',{id:l.id,version:l.version})))]:[]))));
  }
  function render(rematch=false){
-  if(current!=='leads')return;const v=$('view'),my=++serial,host=h('div','rowgap',h('p','muted',T('Loading…','กำลังโหลด…')));
-  v.replaceChildren(head('New leads','Lead ใหม่',manager()?'People who filled in a website form or a Meta ad. Decide who looks after each one.':'Leads the Lead Coordinator assigned to you.',manager()?'คนที่กรอกฟอร์มบนเว็บไซต์หรือโฆษณา Meta เลือกว่าใครจะดูแลแต่ละราย':'lead ที่ Lead Coordinator มอบหมายให้คุณ'),...(manager()&&problem()&&openId?[notice(problem(),problem(),true)]:[]),host);
+  if(current!=='leads')return;if(!openId&&AQLeads.lists()){serial++;AQLeads.render($('view'),!!installed);return;}const v=$('view'),my=++serial,host=h('div','rowgap',h('p','muted',T('Loading…','กำลังโหลด…')));
+  v.replaceChildren(head('New leads','Lead ใหม่',manager()?'People who filled in a website form or a Meta ad. Decide who looks after each one.':'Leads the Lead Coordinator assigned to you.',manager()?'คนที่กรอกฟอร์มบนเว็บไซต์หรือโฆษณา Meta เลือกว่าใครจะดูแลแต่ละราย':'lead ที่ Lead Coordinator มอบหมายให้คุณ'),AQLeads.ready()?AQLeads.tabs(()=>{openId=null;render();},true):'',...(manager()&&problem()&&openId?[notice(problem(),problem(),true)]:[]),host);
   (openId?detail(host,my,rematch===true):Promise.resolve(sum||refresh()).then(()=>list(host,my)).then(()=>{if(my===serial&&manager()&&sum&&host.isConnected)host.after(status())})).catch(e=>{if(my===serial&&host.isConnected)host.replaceChildren(errorBox(e),btn(T('Try again','ลองใหม่'),()=>{openId=null;render()}))});
  }
- function reset(){sum=null;installed=null;openId=null;view={status:'',source:'',q:'',page:1}}
+ function reset(){AQLeads.reset();sum=null;installed=null;openId=null;view={status:'',source:'',q:'',page:1}}
  return Object.freeze({supports,pages,badge,start,render,refresh,reset,readMeta});
 })();

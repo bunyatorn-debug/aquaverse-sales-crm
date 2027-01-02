@@ -30,7 +30,7 @@
  const own=()=>on?{only_mine:true}:{};
  // "My work": the lists are asked for exactly as before the team view. A window of one customer always shows everything.
  function ask(route,body){
-  if(!on||wide()||!body)return body;if(route==='line_inbox')return body.case_id?body:{...body,only_mine:true};if(route!=='action'||body.op!=='v4')return body;
+  if(!on||wide()||!body)return body;if(route==='line_inbox')return body;if(route!=='action'||body.op!=='v4')return body;
   const f=body.filters||{},one=body.company_key||body.contact_id||f.company_key||f.contact_id;
   return LISTS.includes(body.action)||body.action==='history_list'&&!one?{...body,only_mine:true}:body;
  }

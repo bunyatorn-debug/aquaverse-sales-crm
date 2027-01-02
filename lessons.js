@@ -50,7 +50,7 @@
   {at:()=>stageBox(COCO),act:'choose',value:'Quotation Sent',done:()=>{const d=db().deals.find(x=>COCO.test(x.name));return d&&d.stage_id!=='practice-0-1';},t:['Choose the new stage','เลือกขั้นใหม่'],s:['It is saved at once. Wrong stage? Press "Undo" in the dark line at the bottom within nine seconds.','เลือกแล้วบันทึกทันที ถ้าเลือกผิด กด "เลิกทำ" ที่แถบสีเข้มด้านล่างภายใน 9 วินาที ในบทนี้เลือก Quotation Sent']},
   {at:()=>stageBox(BLUE),act:'choose',value:'Closed lost',done:()=>field('reason',open()),t:['A lost deal','ดีลที่ไม่ได้งาน'],s:['Choose "Closed lost". The CRM asks for the reason first.','เลือก "Closed lost" ระบบจะถามเหตุผลก่อน']},
   {at:()=>field('reason'),act:'choose',value:'postponed',done:()=>field('reason')?.value,t:['Why did we not get it?','ไม่ได้งานเพราะอะไร'],s:['Choose what fits best. The team sees from this why work is lost.','เลือกข้อที่ตรงที่สุด ทีมใช้ดูว่าเสียงานเพราะอะไรบ่อย']},
-  {at:save,act:'click',done:()=>!open()&&db().deals.find(x=>BLUE.test(x.name))?.stage_id==='practice-0-8',t:['Save','บันทึก'],s:['The deal moves to "Closed lost" and stays there to read.','ดีลจะย้ายไปช่อง "Closed lost" และยังเปิดอ่านได้']}]},
+  {at:save,act:'click',done:()=>!open()&&db().deals.find(x=>BLUE.test(x.name))?.stage_id==='practice-0-7',t:['Save','บันทึก'],s:['The deal moves to "Closed lost" and stays there to read.','ดีลจะย้ายไปช่อง "Closed lost" และยังเปิดอ่านได้']}]},
 
  {id:'tasks',guide:'tasks',t:['Finish a follow-up','ปิดงานติดตาม'],d:['Write what happened and set the next step in one go.','จดผลที่คุย และตั้งงานถัดไปในครั้งเดียว'],before:()=>fresh('overview'),end:['The next step comes back to Today when it is due. No customer is forgotten.','งานถัดไปจะกลับมาขึ้นที่ "งานวันนี้" เมื่อถึงกำหนด ลูกค้าจะไม่หลุด'],steps:[
   {at:()=>all('#sd-due .btn.primary',view())[0],act:'click',done:()=>field('next',open()),t:['Press "Done"','กด "ทำแล้ว"'],s:['After the call or the e-mail, press here.','โทรหรือส่งเมลเสร็จแล้ว กดตรงนี้']},
@@ -106,7 +106,7 @@
  const bulkAt=selector=>all('.bm '+selector,view())[0];
  const bulkDialog=()=>open()?.matches('.bm-dialog')?open():null;
  list.push({
-  id:'bulk-mail',guide:'bulk-mail',t:['Email many people','ส่งอีเมลหลายคน'],
+  id:'bulk-mail',guide:'bulk-mail',t:['Bulk e-mail','ส่งอีเมลหลายรายพร้อมกัน'],
   d:['Use a sample spreadsheet and a template. Check two greetings and safely return from confirmation.','ลองวางรายชื่อจาก Excel ใช้เทมเพลต ตรวจคำขึ้นต้นสองฉบับ แล้วฝึกกลับจากหน้ายืนยัน'],
   before:async()=>{
    if(AQAuth.practice!==true)throw Error('Practice only');
@@ -161,11 +161,14 @@
   {at:()=>document.querySelector('#sd-due'),t:['What to do today','ต้องติดตามวันนี้'],s:['Finished? Press "Done"; the CRM asks for the next step.','ทำเสร็จกด "ทำแล้ว" ระบบจะถามงานถัดไปต่อเลย']},
   {at:()=>document.querySelector('#sd-waiting'),t:['Quotations without an answer','ใบเสนอราคารอคำตอบ'],s:['Call the customer, then press "Response" or "Log call".','โทรถามลูกค้า แล้วกด "ผลตอบรับ" หรือ "บันทึกโทร"']},
   {at:()=>all('.sd-heading button',view()),t:['Short ways','ปุ่มลัด'],s:['Quick order for agents and hotels, record a call, add a follow-up, find a customer.','ออกใบด่วนสำหรับเอเจนต์และโรงแรม บันทึกการโทร เพิ่มงานติดตาม และค้นหาลูกค้า']}]},
- leads:{t:['New leads','Lead ใหม่'],guide:'manager',steps:[
-  {at:()=>all('.crm-form-grid',view())[0],t:['Choose what you see','เลือกดูตามสถานะ'],s:['New, suspected spam, assigned or closed; also by source.','ใหม่ สงสัยว่าเป็นสแปม มอบหมายแล้ว หรือปิดแล้ว เลือกตามช่องทางก็ได้']},
-  {at:v('.activity-item'),t:['One person who asked','คนที่ติดต่อเข้ามา'],s:['Press "Open lead" to read the message and see whether it is a known customer.','กด "เปิดดู lead" เพื่ออ่านข้อความ และดูว่าเป็นลูกค้าเดิมหรือไม่']},
-  {at:()=>panel(['Assign','มอบหมาย'],view()),t:['Who takes care of it','ใครจะดูแล'],s:['Choose the salesperson here once assigning is open.','เลือกเซลล์ผู้ดูแลตรงนี้ เมื่อเปิดให้มอบหมายแล้ว']},
-  {at:()=>panel(['Channels','ช่องทางที่รับ lead'],view()),t:['Where leads come from','ช่องทางที่รับ lead'],s:['For the Lead Coordinator only. Do not switch channels without an agreement.','ใช้โดย Lead Coordinator เท่านั้น ห้ามเปิดหรือปิดช่องทางโดยไม่ได้ตกลงกันก่อน']}]},
+ leads:{t:['Leads','Leads'],guide:'find',steps:[
+  {at:v('.ld-pins'),when:()=>!!all('.ld-pins',view())[0],t:['The groups you know','กลุ่มรายชื่อที่คุ้นเคย'],s:['The same groups as in HubSpot, the daily ones first. Press one to see its people.','กลุ่มเดียวกับใน HubSpot กลุ่มที่ใช้ทุกวันอยู่บนสุด กดกลุ่มเพื่อดูรายชื่อ']},
+  {at:label('Show','แสดง'),when:()=>!!all('.ld-pins',view())[0],t:['Who is left to contact','เหลือใครที่ยังไม่ได้ติดต่อ'],s:['Choose "Never contacted" to see the people nobody has called or written to yet.','เลือก "ยังไม่เคยติดต่อ" เพื่อดูคนที่ยังไม่มีใครโทรหรือส่งอีเมลถึง']},
+  {at:v('.ld-table tbody tr'),when:()=>!!all('.ld-pins',view())[0],t:['One person','คนหนึ่งคน'],s:['Press the name: phone number, everything that happened before, and the button to log a call.','กดที่ชื่อ จะเห็นเบอร์โทร ประวัติที่ผ่านมา และปุ่มบันทึกการโทร']},
+  {at:()=>all('.crm-form-grid',view())[0],when:()=>!all('.ld-pins',view())[0],t:['Choose what you see','เลือกดูตามสถานะ'],s:['New, suspected spam, assigned or closed; also by source.','ใหม่ สงสัยว่าเป็นสแปม มอบหมายแล้ว หรือปิดแล้ว เลือกตามช่องทางก็ได้']},
+  {at:v('.activity-item'),when:()=>!all('.ld-pins',view())[0],t:['One person who asked','คนที่ติดต่อเข้ามา'],s:['Press "Open lead" to read the message and see whether it is a known customer.','กด "เปิดดู lead" เพื่ออ่านข้อความ และดูว่าเป็นลูกค้าเดิมหรือไม่']},
+  {at:()=>panel(['Assign','มอบหมาย'],view()),when:()=>!all('.ld-pins',view())[0],t:['Who takes care of it','ใครจะดูแล'],s:['Choose the salesperson here once assigning is open.','เลือกเซลล์ผู้ดูแลตรงนี้ เมื่อเปิดให้มอบหมายแล้ว']},
+  {at:()=>panel(['Channels','ช่องทางที่รับ lead'],view()),when:()=>!all('.ld-pins',view())[0],t:['Where leads come from','ช่องทางที่รับ lead'],s:['For the Lead Coordinator only. Do not switch channels without an agreement.','ใช้โดย Lead Coordinator เท่านั้น ห้ามเปิดหรือปิดช่องทางโดยไม่ได้ตกลงกันก่อน']}]},
  directory:{t:['Contacts & companies','บริษัทและผู้ติดต่อ'],lesson:'find',guide:'find',steps:[
   {at:v('.field.search'),t:['Search here first','ค้นหาตรงนี้ก่อน'],s:['A part of the name, the e-mail or the phone number is enough. Wait a moment, the list changes by itself.','พิมพ์บางส่วนของชื่อ อีเมล หรือเบอร์โทร แล้วรอสักครู่ รายชื่อจะเปลี่ยนเอง']},
   {at:button('Company details','รายละเอียดบริษัท'),t:['Open the company','เปิดข้อมูลบริษัท'],s:['Contacts, phone, e-mail and the button "Customer 360" with the whole history.','ผู้ติดต่อ เบอร์ อีเมล และปุ่ม "ภาพรวมลูกค้า 360" ที่รวมประวัติทั้งหมด']},

@@ -5,8 +5,8 @@
  const steps=[
   {label:tr('Start','เริ่มรายการ'),
    title:tr('One list, separate emails','เขียนครั้งเดียว ส่งแยกคนละฉบับ'),
-   body:tr('Choose Email many people from the left menu, then + New list. Each person gets an individual email from your Gmail. Other recipients on the list stay private.',
-    'เลือก “ส่งอีเมลหลายคน” ที่เมนูซ้าย แล้วกด “+ เริ่มรายการใหม่” ผู้รับแต่ละคนจะได้รับอีเมลจาก Gmail ของคุณแยกกัน และไม่เห็นรายชื่อคนอื่นในรายการ'),
+   body:tr('Choose Bulk e-mail from the left menu, then + New list. Each person gets an individual email from your Gmail. Other recipients on the list stay private.',
+    'เลือก “ส่งอีเมลหลายรายพร้อมกัน” ที่เมนูซ้าย แล้วกด “+ เริ่มรายการใหม่” ผู้รับแต่ละคนจะได้รับอีเมลจาก Gmail ของคุณแยกกัน และไม่เห็นรายชื่อคนอื่นในรายการ'),
    tip:tr('If Gmail is disconnected, go to My profile → Connect Gmail. Connecting Gmail does not open customer sending.',
     'ถ้าระบบแจ้งว่ายังไม่ได้เชื่อม Gmail ให้ไปที่ โปรไฟล์ของฉัน → เชื่อม Gmail การเชื่อมบัญชีไม่ได้เปิดสิทธิ์ส่งถึงลูกค้า')},
   {label:tr('Find people','ค้นหา'),
@@ -58,7 +58,7 @@
    tip:tr('If the result is unknown, check Gmail Sent and press Check again. Do not send it again while the result is unclear.',
     'ถ้าขึ้น “ยังไม่ทราบผล” ให้ดูกล่อง “ส่งแล้ว” ใน Gmail ก่อน แล้วกด “ตรวจอีกครั้ง” อย่ากดส่งซ้ำขณะที่ยังไม่ทราบผล')}
  ];
- const title=tr('Email many people','ส่งอีเมลหลายคน');
+ const title=tr('Bulk e-mail','ส่งอีเมลหลายรายพร้อมกัน');
  const pick=pair=>T(...pair);
  const guideName=()=>T('Step-by-step guide','คู่มือทีละขั้น');
  const heading=original=>h('div','bmg-heading',original,btn(guideName(),open,'btn bmg-open'));

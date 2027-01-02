@@ -100,7 +100,7 @@ let salesFunnelPeriod='all',salesConversationTab='email';
   if(crmNeedLead(id))return;const lead=crmLead(id)||crmDemo.leads[0],profile=global.AQTeamWorkspace?.profile()||{};
   if(AQShared.viewer(lead.id)){alert(T('Only the primary salesperson or a manager can e-mail this customer from the CRM.','การส่งอีเมลจาก CRM ถึงลูกค้ารายนี้ทำได้เฉพาะผู้ดูแลหลักหรือ Manager'));return;}
   const d=h('dialog','crm-modal email-composer'),form=h('form','crm-form');d.setAttribute('aria-label',T('Compose email','เขียนอีเมล'));form.addEventListener('submit',e=>e.preventDefault());
-  const pick=crmPickLead(lead.id,!!id),to=crmInput('to',lead.email||'','email',true),subject=crmInput('subject','','text',true),body=crmInput('text',profile.signature?'\n\n'+profile.signature:'','textarea',true);subject.maxLength=180;body.maxLength=10000;body.rows=10;
+  const pick=crmPickLead(lead.id,!!id),to=crmInput('to',seed.to||lead.email||'','email',true),subject=crmInput('subject','','text',true),body=crmInput('text',profile.signature?'\n\n'+profile.signature:'','textarea',true);subject.maxLength=180;body.maxLength=10000;body.rows=10;
   const status=h('p','aq-team-status');status.setAttribute('role','status');let busy=false,attemptKey='',attemptId='',cloud=null;
   const mailboxes=salesEmail.mailboxes||[],options=mailboxes.map(m=>[m.id,(m.display_name||m.email||m.address||m.id)+(m.provider?' · '+m.provider.toUpperCase():'')]);
   const preferred=mailboxes.find(m=>m.ready===true)||mailboxes.find(m=>m.provider==='brevo')||mailboxes[0];
